@@ -9,7 +9,7 @@
 </div>
 
 > [!IMPORTANT]
-> **In development, not playable yet.** The macOS app builds and opens both screens, but the game itself has not been run: that needs the disc.
+> **In development.** Fights already run on macOS, with your own disc. The Android app for the Thor comes next.
 
 ## 🎯 Goal
 
@@ -18,19 +18,22 @@ A working game on **macOS first**, then the same game on **Android, made for the
 | Step | Status |
 |:--|:--|
 | 1. Build the port on macOS (Apple silicon) | 🟢 Done |
-| 2. Two screens at the Thor's resolutions, sound and controls | 🟡 Built; sound and controls still to be tested in the game |
-| 3. Make the game's code from the disc and play on macOS | ⚪ Waiting for the disc |
+| 2. The bottom screen, with the game's own art | 🟢 Done; tested on macOS |
+| 3. Play on macOS | 🟡 Fights work; gamepad, saves and the other modes still to be tested |
 | 4. Android app, tested on a virtual Thor | ⚪ Next |
 | 5. Play on a real AYN Thor | ⚪ Last |
 
 ## 📱 The bottom screen
 
-| Fight | Extras |
-|:-:|:-:|
-| ![Health, ki and fatigue of both players](docs/thor/bottom-fight.png) | ![Options changed by touch](docs/thor/bottom-extras.png) |
-| Health, ki and fatigue of both players | Options changed by touch |
+Only the Thor uses it: on a Mac the game is one window. Its pictures come from your own disc.
 
-*Made-up numbers.*
+| Button | What it shows |
+|:--|:--|
+| **Fight** | Both fighters, with health, ki and the clock at the top |
+| **Skills** | Each fighter's capsules: what they do and how to use them |
+| **Combos** | Each fighter's combos, button by button |
+| **Extras** | Options changed by touch |
+| **Pause** | Pauses and resumes the fight |
 
 ## ▶️ Try it on a Mac
 
@@ -43,10 +46,10 @@ A working game on **macOS first**, then the same game on **Android, made for the
 ./build-mac.sh
 ```
 
-No disc yet? See just the two screens:
+Press **F** for full screen. To see the Thor's bottom screen too, add `--thor` after the disc:
 
 ```bash
-./build-mac.sh --preview
+./build-mac.sh disc/game.iso --thor
 ```
 
 ## 🎮 Controls
@@ -58,7 +61,7 @@ A gamepad works like a PS2 controller. On the keyboard:
 | D-pad | Arrows | Left stick | W A S D |
 | △ ○ ✕ □ | I L K J | L1 / R1 | Q / E |
 | START | Return | L2 / R2 | U / O |
-| SELECT | Backspace | Bottom screen | Click |
+| SELECT | Backspace | Full screen | F |
 
 ## 🙏 Credits and license
 

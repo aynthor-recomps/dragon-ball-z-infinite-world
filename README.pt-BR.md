@@ -9,7 +9,7 @@
 </div>
 
 > [!IMPORTANT]
-> **Em desenvolvimento, ainda não dá para jogar.** O app de macOS compila e abre as duas telas, mas o jogo em si ainda não rodou: para isso falta o disco.
+> **Em desenvolvimento.** As lutas já rodam no macOS, com o seu próprio disco. O app de Android para o Thor é o próximo passo.
 
 ## 🎯 Objetivo
 
@@ -18,10 +18,22 @@ Ter o jogo funcionando **primeiro no macOS** e depois no **Android, feito para a
 | Etapa | Situação |
 |:--|:--|
 | 1. Compilar no macOS (Apple Silicon) | 🟢 Pronto |
-| 2. Duas telas nas resoluções do Thor, som e controle | 🟡 Feito; som e controle ainda serão testados no jogo |
-| 3. Gerar o código do jogo a partir do disco e jogar no macOS | ⚪ Esperando o disco |
+| 2. Tela de baixo, com a arte do próprio jogo | 🟢 Pronto; testado no macOS |
+| 3. Jogar no macOS | 🟡 As lutas funcionam; falta testar controle, salvamento e os outros modos |
 | 4. App de Android, testado em um Thor virtual | ⚪ Próxima |
 | 5. Jogar em um AYN Thor de verdade | ⚪ Última |
+
+## 📱 A tela de baixo
+
+Só o Thor usa: no Mac o jogo é uma janela só. As imagens vêm do seu próprio disco.
+
+| Botão | O que mostra |
+|:--|:--|
+| **Fight** | Os dois lutadores, com vida, ki e relógio no topo |
+| **Skills** | As cápsulas de cada lutador: o que fazem e como usar |
+| **Combos** | Os combos de cada lutador, botão por botão |
+| **Extras** | Opções por toque |
+| **Pause** | Pausa e continua a luta |
 
 ## ▶️ Testar no Mac
 
@@ -34,13 +46,13 @@ Ter o jogo funcionando **primeiro no macOS** e depois no **Android, feito para a
 ./build-mac.sh
 ```
 
-Ainda sem o disco? Veja só as duas telas:
+**F** deixa em tela cheia. Para ver também a tela de baixo do Thor, coloque `--thor` depois do disco:
 
 ```bash
-./build-mac.sh --preview
+./build-mac.sh disc/game.iso --thor
 ```
 
-Os controles e imagens estão no [README em inglês](README.md).
+Os controles estão no [README em inglês](README.md).
 
 ## 🙏 Créditos e licença
 

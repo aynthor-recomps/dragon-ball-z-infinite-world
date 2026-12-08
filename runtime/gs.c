@@ -1771,17 +1771,33 @@ void gs_dec_hybrid(int on) {
     }
 }
 /* a mark in the draw queue (all queued so far), whether the draw thread is past it, and the wait for that */
+int gs_dq_reached(uint32_t mark);
+/* (the game's thread) the mirror's stretch, once done with, brought up to the draw thread, empty: left where it was it
+   would come to look like one ahead after 2 GB more (see gs_dq_reached). The end first: at or before the entry being
+   worked, so the stretch is empty with either start */
+static void sh_keep_near(void) {
+    if (!s_shadow || !gs_dq_reached(s_sh_hi))
+        return;
+    uint32_t t = __atomic_load_n(&s_dq.tail, __ATOMIC_ACQUIRE);
+    __atomic_store_n(&s_sh_hi, t, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_sh_lo, t, __ATOMIC_RELEASE);
+}
 uint32_t gs_dq_mark(void) {
     if (!s_ref || !g_gs_threaded)
         return 0;
     dq_flush();
     ring_flush_lazy(&s_dq);
+    sh_keep_near();
     return s_dq.whead;
 }
 int gs_dq_reached(uint32_t mark) {
     if (!s_ref || !g_gs_threaded)
         return 1;
-    return (int32_t)(__atomic_load_n(&s_dq.tail, __ATOMIC_ACQUIRE) - mark) >= 0;
+    /* (positions are 32 bits and wrap every 4 GB, half a minute on a fast machine: a mark still waited for lies between
+       the tail and the head, and any other is long past, however old. The sign of the distance to the tail alone took
+       a mark over 2 GB old for one to come, and the wait for it never ended) */
+    uint32_t t = __atomic_load_n(&s_dq.tail, __ATOMIC_ACQUIRE), h = __atomic_load_n(&s_dq.head, __ATOMIC_ACQUIRE);
+    return h - mark >= h - t;
 }
 /* (tasks.c, a drawn step's first draw task, the draw thread not past the last picture's mark yet) what it has
    still to read up to the mark copied into the mirror, those references read there: 1; 0 (no mirror: wait) */

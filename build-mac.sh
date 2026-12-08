@@ -1,5 +1,6 @@
 #!/bin/bash
-# Build and open the macOS version.   ./build-mac.sh [DISC.iso]   (or put the .iso in disc/)
+# Build and open the macOS version.   ./build-mac.sh [DISC.iso [--thor]]   (or put the .iso in disc/)
+# --thor also shows the bottom screen of the AYN Thor.
 # Without a disc: ./build-mac.sh --preview shows the two screens with made-up numbers.
 set -e
 cd "$(dirname "$0")"
@@ -22,4 +23,4 @@ cmake -S . -B build/mac -G Ninja -DGEN=gen-thor >/dev/null
 ninja -C build/mac
 mkdir -p data
 ln -sfn "$iso" data/disc.iso
-[ -n "$IW_BUILD_ONLY" ] || exec build/mac/infinite-world
+[ -n "$IW_BUILD_ONLY" ] || exec build/mac/infinite-world "${@:2}"

@@ -1,4 +1,4 @@
-/* macOS app: two windows with the AYN Thor's two screens, sound and controls (SDL3), the game drawn through ANGLE
+/* macOS app: one window with the game (--thor: a second one, the AYN Thor's bottom screen, to test it), sound and controls (SDL3), the game drawn through ANGLE
    (OpenGL ES, as on Android). SDL's windows and events stay on the main thread; the game runs on its own threads. */
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -17,7 +17,7 @@
 #include "panel.h"
 #include "thor.h"
 
-void thor_layer_size(void *layer, int w, int h, float points_w);   /* macos.m */
+void thor_view_fit(void *view, void *layer, int w, int h);   /* macos.m */
 int iw_main(int argc, char **argv);
 int GsGpu_Init(void);
 
@@ -107,7 +107,7 @@ static SDL_Gamepad *s_pad;
 static volatile uint32_t s_buttons;
 static volatile uint32_t s_sticks = 0x80808080u;   /* right x, right y, left x, left y */
 uint32_t pad_script_buttons(void);
-uint32_t plat_pad_buttons(void) { return s_buttons | pad_script_buttons(); }
+uint32_t plat_pad_buttons(void) { return s_buttons | panel_buttons() | pad_script_buttons(); }
 void plat_pad_sticks(uint8_t out[4]) { uint32_t v = s_sticks; memcpy(out, &v, 4); }
 
 static uint8_t axis(SDL_GamepadAxis a) {
@@ -167,27 +167,33 @@ static void *game_thread(void *arg) {
 }
 
 static void demo(double t) {
-    PanelState s = {1, 1, {{0}}};
+    static PanelState s;
+    s = (PanelState){.running = 1, .fight = !getenv("IW_PANEL_MENU"), .time = fmod(t, 12) > 9 ? -1.0f : (float)(5400 - t * 60)};
     for (int i = 0; i < 2; i++) {
         double p = t * (i ? 0.31 : 0.23);
         s.p[i] = (PanelFighter){(float)(3000 * (0.6 + 0.35 * cos(p))), 3000, (float)(7000 * (0.5 + 0.4 * sin(p * 2))), 7000,
-                                (float)(500 + 450 * sin(p)), 1000, i ? 0.0f : 60.0f};
+                                (float)(500 + 450 * sin(p)), 1000, i ? 0.0f : 60.0f, (int)(t / 3 + (i ? 7 : 0)) % 42, {{381, 3, 1}, {756, 2, 1}, {1069, 0, 2}, {1146, 1, 1}}, 4, 20, {{0}}};   /* (every fighter in turn) */
+        for (int k = 0; k < 20; k++) for (int j = 0; j < 2 + k % 4; j++) s.p[i].combo[k][j] = (uint8_t)(1 + (k * 5 + j * 3) % 22);
     }
     panel_set(&s);
 }
 
 static void save_panel(SDL_Surface *s, const char *dir, const char *name) {
     char p[600];
+    if (getenv("IW_PANEL_TAB")) panel_select_tab(atoi(getenv("IW_PANEL_TAB")));
+    Uint64 t = SDL_GetTicksNS();
     panel_draw(s->pixels);
+    fprintf(stderr, "bottom screen drawn in %.1f ms\n", (double)(SDL_GetTicksNS() - t) / 1e6);
     snprintf(p, sizeof p, "%s/%s.bmp", dir, name);
     SDL_SaveBMP(s, p);
 }
 
 int main(int argc, char **argv) {
-    int preview = 0;
+    int preview = 0, thor = 0;
     double quit_after = 0, shot_every = 5;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--preview")) preview = 1;
+        if (!strcmp(argv[i], "--preview")) preview = thor = 1;
+        else if (!strcmp(argv[i], "--thor")) thor = 1;
         else if (!strcmp(argv[i], "--gltest")) s_gltest = 1;
         else if (!strcmp(argv[i], "--quit-after") && i + 1 < argc) quit_after = atof(argv[++i]);
         else if (!strcmp(argv[i], "--shots") && i + 1 < argc) s_shot = argv[++i];
@@ -195,28 +201,33 @@ int main(int argc, char **argv) {
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     s_gui = 1;
-    /* both screens at the Thor's proportions (132.8 mm and 75.1 mm wide), as big as fits on the Mac */
+    /* the game as big as fits on the Mac, up to 1600 wide; with --thor, both screens at the Thor's proportions
+       (132.8 mm and 75.1 mm wide) */
     SDL_Rect u = {0, 0, 1440, 860};
     SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &u);
-    const float bars = 64, mm_h = 74.7f + 65.4f;
-    float mm = ((float)u.h - bars) / mm_h;
+    float mm = ((float)u.h - (thor ? 64 : 40)) / (thor ? 74.7f + 65.4f : 74.7f);
     if (mm * 132.8f > (float)u.w) mm = (float)u.w / 132.8f;
-    if (mm > 960.0f / 132.8f) mm = 960.0f / 132.8f;
+    if (mm > (thor ? 960.0f : 1600.0f) / 132.8f) mm = (thor ? 960.0f : 1600.0f) / 132.8f;
     int tw = (int)(mm * 132.8f), th = tw * 9 / 16, bw = (int)(mm * 75.1f), bh = bw * PANEL_H / PANEL_W;
-    s_top = SDL_CreateWindow("Infinite World: top screen", tw, th, SDL_WINDOW_METAL | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-    s_bot = SDL_CreateWindow("Infinite World: bottom screen", bw, bh, SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    s_top = SDL_CreateWindow("Dragon Ball Z: Infinite World", tw, th, SDL_WINDOW_METAL | SDL_WINDOW_HIGH_PIXEL_DENSITY | (thor ? 0 : SDL_WINDOW_RESIZABLE));
+    if (thor) s_bot = SDL_CreateWindow("Bottom screen (test)", bw, bh, SDL_WINDOW_HIGH_PIXEL_DENSITY);
     SDL_Renderer *r = s_bot ? SDL_CreateRenderer(s_bot, NULL) : NULL;
     SDL_MetalView mv = s_top ? SDL_Metal_CreateView(s_top) : NULL;
-    if (!s_top || !r || !mv) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
-    SDL_SetWindowPosition(s_top, u.x + (u.w - tw) / 2, u.y + 30);
-    SDL_SetWindowPosition(s_bot, u.x + (u.w - bw) / 2, u.y + 60 + th);
+    if (!s_top || !mv || (thor && !r)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    if (thor) {
+        SDL_SetWindowPosition(s_top, u.x + (u.w - tw) / 2, u.y + 30);
+        SDL_SetWindowPosition(s_bot, u.x + (u.w - bw) / 2, u.y + 60 + th);
+        char iso[600];
+        snprintf(iso, sizeof iso, "%s/disc.iso", getenv("IW_DATA") ? getenv("IW_DATA") : "data");
+        panel_open_disc(iso);
+    }
     s_layer = SDL_Metal_GetLayer(mv);
-    thor_layer_size(s_layer, THOR_TOP_W, THOR_TOP_H, (float)tw);
-    SDL_Texture *tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, PANEL_W, PANEL_H);
+    thor_view_fit(mv, s_layer, THOR_TOP_W, THOR_TOP_H);
+    SDL_Texture *tex = !thor ? NULL : SDL_CreateTexture(r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, PANEL_W, PANEL_H);
     SDL_Surface *sf = SDL_CreateSurface(PANEL_W, PANEL_H, SDL_PIXELFORMAT_ABGR8888);
-    if (!tex || !sf) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    if ((thor && !tex) || !sf) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     if (sf->pitch != PANEL_W * 4) { fprintf(stderr, "unexpected picture layout\n"); return 1; }
-    SDL_SetRenderVSync(r, 1);
+    if (thor) SDL_SetRenderVSync(r, 1);
 #ifdef IW_STUB_GAME
     panel_message("DISC NEEDED", "Run ./build-mac.sh with your ISO");
 #else
@@ -238,14 +249,25 @@ int main(int argc, char **argv) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) run = 0;
+            else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F && !e.key.repeat && !thor)
+                SDL_SetWindowFullscreen(s_top, !(SDL_GetWindowFlags(s_top) & SDL_WINDOW_FULLSCREEN));
             else if (e.type == SDL_EVENT_GAMEPAD_ADDED && !s_pad) s_pad = SDL_OpenGamepad(e.gdevice.which);
             else if (e.type == SDL_EVENT_GAMEPAD_REMOVED && s_pad && e.gdevice.which == SDL_GetGamepadID(s_pad)) {
                 SDL_CloseGamepad(s_pad);
                 s_pad = NULL;
-            } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.windowID == SDL_GetWindowID(s_bot))
+            } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && s_bot && e.button.windowID == SDL_GetWindowID(s_bot))
                 panel_touch((int)(e.button.x * PANEL_W / (float)bw), (int)(e.button.y * PANEL_H / (float)bh));
         }
         read_controls();
+        static const char *taps;   /* (tests) IW_TAPS="90:620:1000,...": seconds, x, y */
+        if (!taps) taps = getenv("IW_TAPS") ? getenv("IW_TAPS") : "";
+        double at;
+        int tx, ty;
+        if (sscanf(taps, "%lf:%d:%d", &at, &tx, &ty) == 3 && (double)(SDL_GetTicks() - t0) / 1000.0 >= at) {
+            panel_touch(tx, ty);
+            taps = strchr(taps, ',') ? strchr(taps, ',') + 1 : "";
+        }
+        thor_view_fit(mv, s_layer, THOR_TOP_W, THOR_TOP_H);
         Uint64 now = SDL_GetTicks();
         if (preview) demo((double)(now - t0) / 1000.0);
         if (quit_after > 0 && (double)(now - t0) / 1000.0 > quit_after) run = 0;
@@ -262,9 +284,9 @@ int main(int argc, char **argv) {
             s_shot_n++;
             s_shot_top = 1;
             snprintf(name, sizeof name, "bottom-%03d", s_shot_n);
-            save_panel(sf, s_shot, name);
+            if (thor) save_panel(sf, s_shot, name);
         }
-        if (now - last >= 33) {   /* the bottom screen at 30 fps */
+        if (thor && now - last >= 15) {   /* the bottom screen at 60 fps */
             last = now;
             panel_draw(sf->pixels);
             SDL_UpdateTexture(tex, NULL, sf->pixels, sf->pitch);

@@ -27,6 +27,7 @@ thor/angle/
 /data/
 *.iso
 *.bin
+!/thor/font.bin
 /disc/*
 !/disc/README.md
 .DS_Store

@@ -18,8 +18,9 @@ Both libraries must have `@rpath/` names (`install_name_tool -id @rpath/libEGL.d
 
 | File | What for |
 |:--|:--|
-| [thor/app_sdl.c](../thor/app_sdl.c) | macOS app: windows, graphics, sound and controls |
+| [thor/app_sdl.c](../thor/app_sdl.c) | macOS app: window, graphics, sound and controls |
 | [thor/panel.c](../thor/panel.c) | The bottom screen, in plain C, so Android can reuse it |
+| [thor/art.c](../thor/art.c) | The bottom screen's pictures, read from your disc |
 | [thor/plat_common.c](../thor/plat_common.c) | Threads, files and clock |
 | [thor/prepare_game.py](../thor/prepare_game.py) | Makes the game's code from your disc |
 | [thor/stub_game.py](../thor/stub_game.py) | Stand-ins for the game's code, for `--preview` |
@@ -34,10 +35,10 @@ Both libraries must have `@rpath/` names (`install_name_tool -id @rpath/libEGL.d
 
 The log is in `data/log.txt`.
 
-## Checked so far, without the disc
+## Checked so far, on an M4
 
-- Everything compiles and links on an M4, including the steps that use the disc (with a made-up one).
-- All 57 graphics programs built at start-up work, at 1920 × 1080.
-- The bottom screen's touch targets, with out-of-range values in memory.
+- Fights run at full speed; two runs of 7 minutes without a freeze.
+- The bottom screen's health, ki, clock, skills, combos and pause, against the game's own.
+- All 42 fighters' pictures on the bottom screen.
 
-Not checked: the game itself, its speed, sound and controls.
+Not checked: a real gamepad, saving and loading, and the game from start to end.
