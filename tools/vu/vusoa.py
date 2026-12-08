@@ -600,7 +600,7 @@ extern int g_vu_soa;
    instead, the layout the GPU draws from) */
 extern int g_hv_aos;
 extern volatile uint32_t g_ab_mask;   /* (IW_AB=tail, bit 16: the last vertices one at a time) */   /* the four-period loops on (1) or off (0): gs_vu1.c (IW_VU_SOA) */
-#if defined(__ARM_NEON)
+#if defined(__ARM_NEON) && defined(__arm__)
 /* four quadwords to four fields and back: a 4 x 4 transpose (two VTRNs, two VSWPs) */
 #define SOA_T4(a, b, c, d) __asm__("vtrn.32 %q0, %q1\n\tvtrn.32 %q2, %q3\n\tvswp %f0, %e2\n\tvswp %f1, %e3" : "+w"(a), "+w"(b), "+w"(c), "+w"(d))
 static inline __attribute__((always_inline)) void soa_ld4(const uint8_t *p0, const uint8_t *p1, const uint8_t *p2, const uint8_t *p3, v4sf *x, v4sf *y, v4sf *z, v4sf *w) {
@@ -704,7 +704,7 @@ static inline v4su MACF4(v4sf x, v4sf y, v4sf z, v4sf w, int m) {
         }
     return f;
 }
-#if defined(__ARM_NEON)
+#if defined(__ARM_NEON) && defined(__arm__)
 #define VMULQ(a, b) ({ v4sf r_; __asm__("vmul.f32 %q0, %q1, %q2" : "=w"(r_) : "w"(a), "w"(b)); r_; })
 #define VMLAQ(acc, a, b) ({ v4sf r_ = (acc); __asm__("vmla.f32 %q0, %q1, %q2" : "+w"(r_) : "w"(a), "w"(b)); r_; })
 #define VMLSQ(acc, a, b) ({ v4sf r_ = (acc); __asm__("vmls.f32 %q0, %q1, %q2" : "+w"(r_) : "w"(a), "w"(b)); r_; })

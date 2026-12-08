@@ -531,6 +531,14 @@ void ux_step(uint8_t *m, int fight) {
         g_ux_menu43 = iw_wide() && s_menus && !fight && !pad_dm_field() ? s_menus : 0;
     }
     cheats_step(m, fight);
+#ifdef IW_THOR
+    {   /* (thor/panel.c: the bottom screen) */
+        extern void panel_step(const uint8_t *m, int fight);
+        extern void panel_settings_flush(void);
+        panel_step(m, fight);
+        panel_settings_flush();
+    }
+#endif
     options_rows_step(m);
     dm_force_step(m);
 #ifndef PLATFORM_VITA

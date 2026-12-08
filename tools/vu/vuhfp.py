@@ -759,7 +759,7 @@ static inline __attribute__((always_inline)) void hv_put4(uint8_t *o, int stride
     v4sf cf = (v4sf)col;
     soa_st4(o, o + stride, o + 2 * stride, o + 3 * stride, px, py, pz, pw);
     soa_st4(o + 16, o + 16 + stride, o + 16 + 2 * stride, o + 16 + 3 * stride, sx, sy, sz, cf);
-#if defined(__ARM_NEON)
+#if defined(__ARM_NEON) && defined(__arm__)
     vst1q_lane_u32((uint32_t *)(o + 32), (uint32x4_t)f, 0);
     vst1q_lane_u32((uint32_t *)(o + 32 + stride), (uint32x4_t)f, 1);
     vst1q_lane_u32((uint32_t *)(o + 32 + 2 * stride), (uint32x4_t)f, 2);
@@ -782,7 +782,7 @@ static inline __attribute__((always_inline)) void hv_put4s(uint8_t *o, v4sf px, 
     sz = SEL((v4su)(sz == SPL(0.0f)), SPL(1.0f), sz);
     v4su col = ((v4su)cr & 0xFFu) | (((v4su)cg & 0xFFu) << 8) | (((v4su)cb & 0xFFu) << 16) | ((v4su)ca << 24);
     v4su f = ((fogw >> 4) & 0xFFu) | (((fogw >> 15) & 1u) << 8);
-#if defined(__ARM_NEON)
+#if defined(__ARM_NEON) && defined(__arm__)
     /* (one pointer, stepped: no address per field) */
     __asm__ volatile("vst1.32 {%q1}, [%0]!\n\tvst1.32 {%q2}, [%0]!\n\tvst1.32 {%q3}, [%0]!\n\tvst1.32 {%q4}, [%0]!\n\t"
                      "vst1.32 {%q5}, [%0]!\n\tvst1.32 {%q6}, [%0]!\n\tvst1.32 {%q7}, [%0]!\n\tvst1.32 {%q8}, [%0]!\n\t"
@@ -804,7 +804,7 @@ static inline void hv_puts(uint8_t *out, uint32_t slot, v4sf pos, v4sf st, v4sf 
     uint8_t *b = out + 144u * (slot >> 2) + 4u * (slot & 3u);
     uint32_t f = ((fogw >> 4) & 0xFFu) | ((fogw >> 15) & 1u) << 8;
     st = SEL(((v4su)(st == SPL(0.0f)) & ((v4su){0u, 0u, ~0u, 0u})), SPL(1.0f), st);
-#if defined(__ARM_NEON)
+#if defined(__ARM_NEON) && defined(__arm__)
     /* (lane stores from the NEON registers, the colour narrowed there: each lane moved to the integer side first
        waits for the NEON pipeline, and the vertices after a batch's last group of four made eleven such moves each) */
     uint32x4_t c = vandq_u32(vreinterpretq_u32_f32((float32x4_t)rgba), vdupq_n_u32(0xFFu));
@@ -829,7 +829,7 @@ static inline void hv_put(uint8_t *o, v4sf pos, v4sf st, v4sf rgba, uint32_t fog
                                                                          vertex: the outlines' facing test) */
     /* (a q of 0 taken as 1, as the GS thread's path) */
     st = SEL(((v4su)(st == SPL(0.0f)) & ((v4su){0u, 0u, ~0u, 0u})), SPL(1.0f), st);
-#if defined(__ARM_NEON)
+#if defined(__ARM_NEON) && defined(__arm__)
     /* (all on the NEON side: a lane moved to the integer side waits for the NEON pipeline) */
     uint32x4_t c = vandq_u32(vreinterpretq_u32_f32((float32x4_t)rgba), vdupq_n_u32(0xFFu));
     uint16x4_t c16 = vmovn_u32(c);

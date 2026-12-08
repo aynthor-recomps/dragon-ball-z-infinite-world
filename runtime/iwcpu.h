@@ -15,7 +15,7 @@
 #include <string.h>
 #include <math.h>
 
-#if defined(__arm__) || defined(__aarch64__)
+#if defined(__arm__)   /* (32-bit ARM inline assembly; 64-bit ARM takes the portable vectors below) */
 #include <arm_neon.h>
 #define IW_NEON 1
 #endif

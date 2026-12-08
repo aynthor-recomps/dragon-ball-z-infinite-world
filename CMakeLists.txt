@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.20)
+project(InfiniteWorldThor C OBJC)
+set(GEN "gen-stub" CACHE STRING "The game's code: gen-thor (from your disc) or gen-stub (none)")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+find_package(SDL3 REQUIRED CONFIG)
+file(GLOB RT runtime/*.c runtime/gsref/*.c runtime/gpu/*.c)
+list(FILTER RT EXCLUDE REGEX "plat_(vita|host)\\.c$|gpu_none\\.c$|calltrace\\.c$")
+file(GLOB GAME CONFIGURE_DEPENDS ${GEN}/*.c)
+add_executable(infinite-world ${RT} ${GAME} thor/plat_common.c thor/panel.c thor/app_sdl.c thor/macos.m)
+set_target_properties(infinite-world PROPERTIES C_STANDARD 11 C_EXTENSIONS ON BUILD_RPATH "${CMAKE_SOURCE_DIR}/thor/angle/lib")
+target_include_directories(infinite-world PRIVATE runtime runtime/gsref ${GEN} thor thor/angle/include)
+# the recompiled code relies on type punning, and on floats computed as written
+target_compile_options(infinite-world PRIVATE -O2 -g -fno-strict-aliasing -fwrapv -ffp-contract=off $<$<COMPILE_LANGUAGE:OBJC>:-fobjc-arc>)
+target_compile_definitions(infinite-world PRIVATE IW_GSREF IW_SP_RAW IW_NO_PC_DEBUG IW_THOR)
+# the port replaces these game functions at link time (ld --wrap, which macOS has not): thor/prepare_game.py renames the originals
+foreach(f 002383a0 00203470 0011def8 0011dd40 0027b450 0013b760 001281a0)
+  target_compile_definitions(infinite-world PRIVATE __wrap_F_${f}=F_${f})
+endforeach()
+file(GLOB UPSTREAM runtime/*.c runtime/gsref/*.c runtime/gpu/*.c ${GEN}/*.c)
+set_source_files_properties(${UPSTREAM} PROPERTIES COMPILE_OPTIONS "-w")
+target_link_libraries(infinite-world PRIVATE SDL3::SDL3 ${CMAKE_SOURCE_DIR}/thor/angle/lib/libEGL.dylib
+  ${CMAKE_SOURCE_DIR}/thor/angle/lib/libGLESv2.dylib "-framework QuartzCore" "-Wl,-U,___llvm_profile_write_file")

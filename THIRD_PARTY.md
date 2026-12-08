@@ -42,3 +42,10 @@
 This repository contains none of the game's files: its pictures, sounds, films and data are read at run time
 from the player's own disc image, and the recompiled code (`gen-*`) is made from the player's own copy of the
 game's executable and not kept here.
+
+## In the macOS version
+
+| Component | Use | License |
+|---|---|---|
+| [SDL3](https://www.libsdl.org/) | Windows, sound and controls | zlib |
+| [ANGLE](https://github.com/google/angle) | OpenGL ES on Metal (not in this repository) | BSD-3-Clause |

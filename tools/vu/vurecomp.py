@@ -790,7 +790,7 @@ typedef int32_t v4si __attribute__((vector_size(16)));
 #else
 #define CLN(x) (x)
 #endif
-#if defined(__ARM_NEON)
+#if defined(__ARM_NEON) && defined(__arm__)
 #include <arm_neon.h>
 #if !defined(VU_NOCLAMP)
 static inline v4sf CL(v4sf x) {
@@ -828,7 +828,7 @@ static inline v4sf CL(v4sf x) {
 #endif
 #define BC(v, n) SH4_1((v), n, n, n, n)
 #endif
-#if !defined(__ARM_NEON)
+#if !(defined(__ARM_NEON) && defined(__arm__))
 #define MULB(a, b, n) ((a) * BC(b, n))
 #define MADDB(acc, a, b, n) ((acc) + (a) * BC(b, n))
 #define MSUBB(acc, a, b, n) ((acc) - (a) * BC(b, n))
@@ -846,7 +846,7 @@ static inline v4sf VMAX(v4sf a, v4sf b) { return SEL((v4su)(a > b), a, b); }
 static inline v4sf VMIN(v4sf a, v4sf b) { return SEL((v4su)(a < b), a, b); }
 #define VU_MAXF 3.40282347e38f
 
-#if defined(__ARM_NEON)
+#if defined(__ARM_NEON) && defined(__arm__)
 /* NEON's conversions are the VU's: truncating, saturating, the fixed point scale built in */
 #define FTOI0(a) ((v4sf)vcvtq_s32_f32((float32x4_t)(a)))
 #define FTOI4(a) ((v4sf)vcvtq_n_s32_f32((float32x4_t)(a), 4))

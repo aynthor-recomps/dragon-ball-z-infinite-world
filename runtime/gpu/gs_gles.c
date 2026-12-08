@@ -3681,8 +3681,12 @@ static void res_init(void) {
     } else {   /* (build 258: Vita Settings > Resolution, 100 / 90 / 80 / 70% of the screen's, read here once) */
         float p = (float)ux_res_pct() / 100.0f;
         if (!(p >= 0.5f && p <= 1.0f)) p = 1.0f;
-        s_rsx = 960.0f / 512.0f * p;
-        s_rsy = 544.0f / 448.0f * p;
+        int sw = 960, sh = 544;
+#ifdef IW_THOR
+        plat_gl_screen(&sw, &sh);   /* (the Thor's top screen) */
+#endif
+        s_rsx = (float)sw / 512.0f * p;
+        s_rsy = (float)sh / 448.0f * p;
     }
     rt_log("GPU: targets drawn at %.3f x %.3f the PS2's resolution%s", s_rsx, s_rsy, e ? " (IW_RES)" : " (the screen's)");
 }
