@@ -55,19 +55,23 @@ int plat_gl_init(void) {
 }
 void plat_gl_screen(int *w, int *h) { *w = THOR_TOP_W; *h = THOR_TOP_H; }
 void *plat_gl_proc(const char *name) { return (void *)eglGetProcAddress(name); }
-static const char *s_shot;   /* --shots: the top picture, as the game drew it */
+static const char *s_shot;   /* --shots DIR: a picture of both screens every few seconds */
+static volatile int s_shot_top, s_shot_n;
+static volatile uint32_t s_presents;
 void plat_gl_present(int w, int h) {
-    static int n;
-    if (s_shot && ++n == 60) {
+    s_presents++;
+    if (s_shot_top) {
         SDL_Surface *s = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_ABGR8888);
         if (s) {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
             glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, s->pixels);
             SDL_FlipSurface(s, SDL_FLIP_VERTICAL);
             char p[600];
-            snprintf(p, sizeof p, "%s/top.bmp", s_shot);
+            snprintf(p, sizeof p, "%s/top-%03d.bmp", s_shot, s_shot_n);
             SDL_SaveBMP(s, p);
             SDL_DestroySurface(s);
         }
+        s_shot_top = 0;
     }
     eglSwapBuffers(s_dpy, s_surf);
 }
@@ -75,6 +79,7 @@ void plat_gl_present(int w, int h) {
 /* ------------------------------------------------------------------ sound */
 static SDL_AudioStream *s_audio;
 static int s_grain;
+static volatile int s_peak, s_under, s_clip;   /* (--shots) the loudest sample; times the sound ran out */
 int plat_audio_open(int rate, int grain) {
     SDL_AudioSpec sp = {SDL_AUDIO_S16LE, 2, rate};
     s_grain = grain;
@@ -84,6 +89,14 @@ int plat_audio_open(int rate, int grain) {
     return 0;
 }
 void plat_audio_output(const int16_t *f) {
+    static int started;
+    if (SDL_GetAudioStreamQueued(s_audio) == 0 && started) s_under++;
+    started = 1;
+    for (int i = 0; i < s_grain * 2; i++) {
+        int a = abs(f[i]);
+        if (a > s_peak) s_peak = a;
+        if (a >= 32767) s_clip++;
+    }
     /* the queue paces the game's mixer: about 40 ms ahead */
     for (int i = 0; i < 200 && SDL_GetAudioStreamQueued(s_audio) > 48 * 40 * 4; i++) plat_sleep_us(1000);
     SDL_PutAudioStreamData(s_audio, f, s_grain * 4);
@@ -172,12 +185,13 @@ static void save_panel(SDL_Surface *s, const char *dir, const char *name) {
 
 int main(int argc, char **argv) {
     int preview = 0;
-    double quit_after = 0;
+    double quit_after = 0, shot_every = 5;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--preview")) preview = 1;
         else if (!strcmp(argv[i], "--gltest")) s_gltest = 1;
         else if (!strcmp(argv[i], "--quit-after") && i + 1 < argc) quit_after = atof(argv[++i]);
         else if (!strcmp(argv[i], "--shots") && i + 1 < argc) s_shot = argv[++i];
+        else if (!strcmp(argv[i], "--shot-every") && i + 1 < argc) shot_every = atof(argv[++i]);
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     s_gui = 1;
@@ -219,17 +233,7 @@ int main(int argc, char **argv) {
         pthread_attr_setstacksize(&at, 16u << 20);
         pthread_create(&t, &at, game_thread, NULL);
     }
-    if (s_shot) {
-        panel_select_tab(0);
-        save_panel(sf, s_shot, "panel-start");
-        demo(1.0);
-        save_panel(sf, s_shot, "panel-fight");
-        panel_select_tab(2);
-        save_panel(sf, s_shot, "panel-extras");
-        panel_select_tab(0);
-        if (!preview) { PanelState z = {0}; panel_set(&z); }
-    }
-    Uint64 t0 = SDL_GetTicks(), last = 0;
+    Uint64 t0 = SDL_GetTicks(), last = 0, last_shot = t0;
     for (int run = 1; run;) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
@@ -245,6 +249,21 @@ int main(int argc, char **argv) {
         Uint64 now = SDL_GetTicks();
         if (preview) demo((double)(now - t0) / 1000.0);
         if (quit_after > 0 && (double)(now - t0) / 1000.0 > quit_after) run = 0;
+        if (s_shot && now - last_shot >= (Uint64)(shot_every * 1000.0)) {
+            extern volatile uint32_t g_task_steps;
+            static uint32_t fp, fs;
+            char name[32];
+            fprintf(stderr, "shot %d at %.1f s: %.1f pictures/s, %.1f steps/s; sound peak %d, %d samples cut, ran out %d times\n", s_shot_n + 1, (double)(now - t0) / 1000.0,
+                    (double)(s_presents - fp) * 1000.0 / (double)(now - last_shot), (double)(g_task_steps - fs) * 1000.0 / (double)(now - last_shot), s_peak, s_clip, s_under);
+            s_peak = s_clip = 0;
+            fp = s_presents;
+            fs = g_task_steps;
+            last_shot = now;
+            s_shot_n++;
+            s_shot_top = 1;
+            snprintf(name, sizeof name, "bottom-%03d", s_shot_n);
+            save_panel(sf, s_shot, name);
+        }
         if (now - last >= 33) {   /* the bottom screen at 30 fps */
             last = now;
             panel_draw(sf->pixels);

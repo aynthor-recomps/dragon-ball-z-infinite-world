@@ -91,6 +91,7 @@ void plat_log_write(const char *s, size_t n) {
 int plat_vsync_report(char *buf, int n, uint64_t wall_us) { (void)buf; (void)n; (void)wall_us; return 0; }
 void plat_startup_report(void) {}
 void plat_init(void) {
+    setenv("BT3_GS", "gpu", 0);   /* the GPU draws (runtime/gpu/gs_gles.c), as on the Vita */
     const char *d = getenv("IW_DATA");
     if (d)
         snprintf(s_data, sizeof s_data, "%s", d);
