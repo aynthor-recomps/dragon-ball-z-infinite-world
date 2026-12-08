@@ -2,6 +2,7 @@
  * The disc's .AFS archives hold numbered files: #AMT is a list of pictures, #AMB a list of files. A picture is 4-bit or
  * 8-bit with a palette, or 32-bit; its pixels and its palette each come after 32 bytes of the PS2's own header. */
 #include "art.h"
+#include "thor.h"
 #include <fcntl.h>
 #include <math.h>
 #include <stdlib.h>
@@ -39,7 +40,7 @@ static int lookup(uint32_t lsn, uint32_t size, const char *name, uint32_t *l, ui
 int art_open(const char *iso) {
     uint8_t pv[2048];
     uint32_t l, n, ul, un;
-    s_fd = open(iso, O_RDONLY);
+    s_fd = thor_open(iso);
     if (s_fd < 0) return -1;
     if (rd(pv, 2048, 16 * 2048) && lookup(u32(pv + 158), u32(pv + 166), "USR", &ul, &un)) {
         static const char *const nm[2] = {"DATA_CMN.AFS", "DATA_USA.AFS"};

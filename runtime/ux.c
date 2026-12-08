@@ -533,7 +533,7 @@ void ux_step(uint8_t *m, int fight) {
     cheats_step(m, fight);
 #ifdef IW_THOR
     {   /* (thor/panel.c: the bottom screen) */
-        extern void panel_step(const uint8_t *m, int fight);
+        extern void panel_step(uint8_t *m, int fight);
         extern void panel_settings_flush(void);
         panel_step(m, fight);
         panel_settings_flush();
@@ -564,6 +564,15 @@ void ux_step(uint8_t *m, int fight) {
         if (sl & (1 << s)) unlock_apply(m, SL_BASE + SL_SIZE * s, SL_CAPS, SL_MONEY, n);
     if (!g_ux_unlock_applied++)
         rt_log("Unlock All: every capsule (%u) owned, %u Zenni (the progress and memory card slots %d)", n, ZENNI_MAX, sl);
+}
+
+/* (thor/panel.c) the save loaded already has everything */
+int ux_unlocked(const uint8_t *m) {
+    uint32_t n = caps_count(m);
+    if (!n) return 0;
+    for (uint32_t i = 1; i < n; i++)
+        if ((m[ST_BASE + ST_CAPS + i] & 0xe0u) != 0xe0u) return 0;
+    return 1;
 }
 
 /* the settings screen's switch: off puts the copy back at the game's next step */

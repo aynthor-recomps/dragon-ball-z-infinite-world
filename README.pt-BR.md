@@ -9,7 +9,7 @@
 </div>
 
 > [!IMPORTANT]
-> **Em desenvolvimento.** As lutas já rodam no macOS, com o seu próprio disco. O app de Android para o Thor é o próximo passo.
+> **Em desenvolvimento.** As lutas rodam no macOS e em um AYN Thor virtual, com o seu próprio disco. Falta o Thor de verdade.
 
 ## 🎯 Objetivo
 
@@ -19,9 +19,9 @@ Ter o jogo funcionando **primeiro no macOS** e depois no **Android, feito para a
 |:--|:--|
 | 1. Compilar no macOS (Apple Silicon) | 🟢 Pronto |
 | 2. Tela de baixo, com a arte do próprio jogo | 🟢 Pronto; testado no macOS |
-| 3. Jogar no macOS | 🟡 As lutas funcionam; falta testar controle, salvamento e os outros modos |
-| 4. App de Android, testado em um Thor virtual | ⚪ Próxima |
-| 5. Jogar em um AYN Thor de verdade | ⚪ Última |
+| 3. Jogar no macOS | 🟡 As lutas funcionam; falta testar controle e os outros modos |
+| 4. App de Android, testado em um Thor virtual | 🟢 Pronto |
+| 5. Jogar em um AYN Thor de verdade | ⚪ Próxima |
 
 ## 📱 A tela de baixo
 
@@ -29,11 +29,9 @@ Só o Thor usa: no Mac o jogo é uma janela só. As imagens vêm do seu próprio
 
 | Botão | O que mostra |
 |:--|:--|
-| **Fight** | Os dois lutadores, com vida, ki e relógio no topo |
-| **Skills** | As cápsulas de cada lutador: o que fazem e como usar |
-| **Combos** | Os combos de cada lutador, botão por botão |
-| **Extras** | Opções por toque |
-| **Pause** | Pausa e continua a luta |
+| **Home** | Pausa e quatro hacks: encher vida e ki, velocidade, parar o tempo, liberar tudo |
+| **Skills** | As cápsulas dos dois lutadores, lado a lado, e os botões de cada uma |
+| **Combos** | Os combos do jogador 1, botão por botão |
 
 ## ▶️ Testar no Mac
 
@@ -51,6 +49,8 @@ Só o Thor usa: no Mac o jogo é uma janela só. As imagens vêm do seu próprio
 ```bash
 ./build-mac.sh disc/game.iso --thor
 ```
+
+No Thor: veja as [notas do Android](docs/ANDROID.md) (em inglês).
 
 Os controles estão no [README em inglês](README.md).
 

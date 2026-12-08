@@ -168,12 +168,10 @@ static void *game_thread(void *arg) {
 
 static void demo(double t) {
     static PanelState s;
-    s = (PanelState){.running = 1, .fight = !getenv("IW_PANEL_MENU"), .time = fmod(t, 12) > 9 ? -1.0f : (float)(5400 - t * 60)};
-    for (int i = 0; i < 2; i++) {
-        double p = t * (i ? 0.31 : 0.23);
-        s.p[i] = (PanelFighter){(float)(3000 * (0.6 + 0.35 * cos(p))), 3000, (float)(7000 * (0.5 + 0.4 * sin(p * 2))), 7000,
-                                (float)(500 + 450 * sin(p)), 1000, i ? 0.0f : 60.0f, (int)(t / 3 + (i ? 7 : 0)) % 42, {{381, 3, 1}, {756, 2, 1}, {1069, 0, 2}, {1146, 1, 1}}, 4, 20, {{0}}};   /* (every fighter in turn) */
-        for (int k = 0; k < 20; k++) for (int j = 0; j < 2 + k % 4; j++) s.p[i].combo[k][j] = (uint8_t)(1 + (k * 5 + j * 3) % 22);
+    s = (PanelState){.running = 1, .fight = !getenv("IW_PANEL_MENU"), .timed = !getenv("IW_PANEL_MENU")};
+    for (int i = 0; i < 2; i++) {   /* (every fighter in turn) */
+        s.p[i] = (PanelFighter){(int)(t / 3 + (i ? 7 : 0)) % 42, {{381, 3, 1, {19, 20}}, {756, 2, 1, {21}}, {1069, 0, 2, {22}}, {1146, 1, 1, {0}}}, i ? 4 : 3, 34, {{0}}};
+        for (int k = 0; k < 34; k++) for (int j = 0; j < 2 + k % 4; j++) s.p[i].combo[k][j] = (uint8_t)(1 + (k * 5 + j * 3) % 22);
     }
     panel_set(&s);
 }

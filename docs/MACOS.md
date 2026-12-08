@@ -38,7 +38,7 @@ The log is in `data/log.txt`.
 ## Checked so far, on an M4
 
 - Fights run at full speed; two runs of 7 minutes without a freeze.
-- The bottom screen's health, ki, clock, skills, combos and pause, against the game's own.
+- The bottom screen: pause, the cheats, skills and combos, in fights.
 - All 42 fighters' pictures on the bottom screen.
 
-Not checked: a real gamepad, saving and loading, and the game from start to end.
+Not checked: a real gamepad, and the game from start to end.

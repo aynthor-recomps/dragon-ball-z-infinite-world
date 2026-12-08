@@ -12,6 +12,9 @@
 #include <unistd.h>
 #include "rt.h"
 #include "thor.h"
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 
 struct PlatMutex { pthread_mutex_t m; };
 struct PlatCond { pthread_cond_t c; };
@@ -80,8 +83,12 @@ const char *plat_data_dir(void) { return s_data; }
 static FILE *s_logf;
 void plat_log_flush(void) {}
 void plat_log_write(const char *s, size_t n) {
+#ifdef __ANDROID__
+    __android_log_print(ANDROID_LOG_INFO, "InfiniteWorld", "%.*s", (int)n, s);
+#else
     fwrite(s, 1, n, stdout);
     fflush(stdout);
+#endif
     if (s_logf) {
         fwrite(s, 1, n, s_logf);
         fflush(s_logf);
@@ -112,8 +119,14 @@ void *plat_alloc_ram(size_t size) {
     return p == MAP_FAILED ? NULL : p;
 }
 
+int g_thor_disc = -1;
+int thor_open(const char *path) {
+    size_t n = strlen(path);
+    if (g_thor_disc >= 0 && n > 9 && !strcmp(path + n - 9, "/disc.iso")) return dup(g_thor_disc);
+    return open(path, O_RDONLY);
+}
 void *plat_file_open(const char *path) {
-    int fd = open(path, O_RDONLY);
+    int fd = thor_open(path);
     if (fd < 0)
         return NULL;
     int *p = malloc(sizeof *p);

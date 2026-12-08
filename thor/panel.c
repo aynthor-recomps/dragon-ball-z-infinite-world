@@ -1,5 +1,5 @@
-/* The bottom screen: the fighters and their gauges, and the port's extras as touch buttons. Drawn with the game's own
-   pictures, read from the disc (art.c); without the disc, with plain boxes. */
+/* The bottom screen: pause and a few cheats, both fighters' skills, player 1's combos. Drawn with the game's own pictures,
+   read from the disc (art.c); without the disc, with plain boxes. */
 #include "panel.h"
 #include <math.h>
 #include <pthread.h>
@@ -11,13 +11,14 @@
 
 /* runtime/cheats.c */
 int cheats_count(void);
-const char *cheats_name(int i);
-int cheats_values(int i);
-const char *cheats_label(int i, int v);
+const char *cheats_key(int i);
 int *cheats_var(int i);
 uint32_t kernel_main_gp(void);   /* runtime/kernel.c */
 /* runtime/ux.c */
 void ux_settings_save(void);
+int ux_unlock_all(void);
+int ux_unlocked(const uint8_t *m);
+void ux_unlock_toggle(int on);
 
 #define RGB(r, g, b) ((uint32_t)(0xFF000000u | (uint32_t)(b) << 16 | (uint32_t)(g) << 8 | (uint32_t)(r)))
 #define C_NIGHT RGB(14, 20, 48)
@@ -29,8 +30,10 @@ void ux_settings_save(void);
 static pthread_mutex_t s_mx = PTHREAD_MUTEX_INITIALIZER;
 static PanelState s_state;
 static char s_title[48] = "DRAGON BALL Z", s_text[160] = "Infinite World";
-enum { T_FIGHT, T_SKILLS, T_COMBOS, T_EXTRAS };
-static int s_tab, s_group, s_who, s_page, s_dirty, s_art;
+enum { T_HOME, T_SKILLS, T_COMBOS };
+static int s_tab, s_page, s_dirty, s_art;
+static int s_fill;              /* health and ki to be filled, by the game's thread */
+static volatile int s_no_clock;  /* the fight's clock is stopped */
 static volatile uint32_t s_press;   /* until when, in ms, the pause button is held */
 
 void panel_set(const PanelState *s) { pthread_mutex_lock(&s_mx); s_state = *s; pthread_mutex_unlock(&s_mx); }
@@ -40,7 +43,7 @@ void panel_message(const char *title, const char *text) {
     snprintf(s_text, sizeof s_text, "%s", text);
     pthread_mutex_unlock(&s_mx);
 }
-void panel_select_tab(int t) { s_who = t / 10; t %= 10; s_tab = t > 3 ? 3 : t; s_group = t > 3 ? t - 3 : 0; }
+void panel_select_tab(int t) { s_tab = t; }
 static uint32_t now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint32_t)(t.tv_sec * 1000 + t.tv_nsec / 1000000); }
 uint32_t panel_buttons(void) { return s_press && (int32_t)(s_press - now_ms()) > 0 ? 0x0800u : 0; }
 
@@ -57,15 +60,22 @@ static uint32_t capsule(const uint8_t *m, int id) {
         if ((rdh(m, a + 2) & 0xFFFF) == id) return a;
     return 0;
 }
-static void add_skill(const uint8_t *m, PanelFighter *f, int id) {
+static int icon(int dir, int btn);
+static void add_skill(const uint8_t *m, PanelFighter *f, int id, int dir) {   /* dir: pressed with energy, 0 none */
     uint32_t a = capsule(m, id);
-    if (!a || f->skills >= PANEL_SKILLS) return;
-    int n = rdh(m, a), t = n + (n < 600 ? 380 : 275);
-    for (int i = 0; i < f->skills; i++)
-        if (f->skill[i].text == t) return;
-    f->skill[f->skills].text = (short)t;
-    f->skill[f->skills].type = m[a + 4];
-    f->skill[f->skills++].level = m[a + 5];
+    if (!a) return;
+    int n = rdh(m, a), t = n + (n < 600 ? 380 : 275), in = dir ? icon(dir, 8) : 0, i = 0;
+    while (i < f->skills && f->skill[i].text != t) i++;
+    if (i < f->skills) {   /* the same on two directions */
+        if (in && f->skill[i].press[0]) f->skill[i].press[1] = (uint8_t)in;
+        return;
+    }
+    if (i >= PANEL_SKILLS) return;
+    f->skills++;
+    f->skill[i].text = (short)t;
+    f->skill[i].type = m[a + 4];
+    f->skill[i].level = m[a + 5];
+    f->skill[i].press[0] = (uint8_t)in;
 }
 static int has_item(const uint8_t *m, uint32_t w, int id) {   /* that capsule in the tray, at any level */
     uint32_t a = capsule(m, id);
@@ -127,35 +137,52 @@ static void moves(const uint8_t *m, uint32_t battle, int i, PanelFighter *f) {
     f->skills = f->combos = 0;
     memset(f->skill, 0, sizeof f->skill);
     memset(f->combo, 0, sizeof f->combo);
-    for (uint32_t k = 0; k < 3; k++) add_skill(m, f, rdh(m, w + (k == 0 ? 0xbaau : k == 1 ? 0xbacu : 0xba8u)));   /* forward, back, up + energy */
-    add_skill(m, f, rdh(m, w + 0x2050u));   /* the transformation */
-    for (uint32_t k = 0; k < 6; k++) add_skill(m, f, rdh(m, w + 0xb9cu + 2 * k));
+    for (uint32_t k = 0; k < 3; k++) add_skill(m, f, rdh(m, w + (k == 0 ? 0xbaau : k == 1 ? 0xbacu : 0xba8u)), k == 0 ? 1 : k == 1 ? 2 : 0x10);   /* forward, back, up + energy */
+    add_skill(m, f, rdh(m, w + 0x2050u), 0x20);   /* the transformation */
+    for (uint32_t k = 0; k < 6; k++) add_skill(m, f, rdh(m, w + 0xb9cu + 2 * k), 0);
     uint8_t path[10] = {0};
     uint32_t list = rdw(m, w + 0x1584u);
     if (list >= 0x100000u && list < RAM - 16) walk(m, w, rdw(m, list + 8), f, path, 0, 0);
 }
-void panel_step(const uint8_t *m, int fight) {
+static int *cheat_by_key(const char *key) {
+    for (int k = 0; k < cheats_count(); k++)
+        if (!strcmp(cheats_key(k), key)) return cheats_var(k);
+    return NULL;
+}
+static void wrf(uint8_t *m, uint32_t a, float v) { memcpy(m + a, &v, 4); }
+void panel_step(uint8_t *m, int fight) {
     static PanelState s;   /* (the moves stay: read twice a second) */
     static unsigned count;
+    static float clock = -1;
+    const uint32_t h0 = 0x5306e0u;   /* player 1's gauges */
     s.running = 1;
-    fight = fight && rdf(m, 0x5306e4u) > 0.0f;   /* (not while it loads) */
+    fight = fight && rdf(m, h0 + 4) > 0.0f;   /* (not while it loads) */
     s.fight = fight;
-    s.time = fight ? rdf(m, 0x538420u) : -1.0f;
     uint32_t battle = rdw(m, kernel_main_gp() - 0x7380u);
     if (battle < 0x100000u || battle > RAM - 0x20000u) battle = 0;
     s.paused = fight && battle && m[battle + 0x8c15u] && rdw(m, battle + 0x8b7cu) == 1;
-    int again = fight && battle && count++ % 30 == 0;
-    if (!fight) count = 0;
+    if (fight) {
+        if (battle) {   /* the time gone by */
+            float t = rdf(m, battle + 0x8b9cu);
+            if (!s_no_clock || clock < 0 || t < clock) clock = t;
+            else wrf(m, battle + 0x8b9cu, clock);
+        }
+        if (__atomic_exchange_n(&s_fill, 0, __ATOMIC_ACQ_REL) && rdf(m, h0) > 0) {
+            wrf(m, h0, rdf(m, h0 + 4));
+            wrf(m, h0 + 0xc, rdf(m, h0 + 0x10));
+        }
+    } else clock = -1;
+    float left = rdf(m, 0x538420u);   /* sixtieths of a second */
+    s.timed = fight && left >= 0 && left < 60000;
+    if (count % 30 == 0) s.unlocked = ux_unlocked(m);
+    int again = fight && battle && count % 30 == 0;
+    count++;
+    static int was_fight;
+    if (fight != was_fight) count = 0;
+    was_fight = fight;
     for (int i = 0; i < 2; i++) {
-        uint32_t h = 0x5306e0u + 0x20d0u * (uint32_t)i;
-        PanelFighter *f = &s.p[i];
-        f->id = m[0x5d7f84u + 2u * (uint32_t)i] | m[0x5d7f85u + 2u * (uint32_t)i] << 8;   /* who they are */
-        if (!fight) continue;
-        f->health = rdf(m, h);          f->health_max = rdf(m, h + 4);
-        f->ki = rdf(m, h + 0xc);        f->ki_max = rdf(m, h + 0x10);
-        f->fatigue = rdf(m, h + 0x18);  f->fatigue_max = rdf(m, h + 0x1c);
-        f->fusion = rdf(m, h + 0x268);
-        if (again) moves(m, battle, i, f);
+        s.p[i].id = m[0x5d7f84u + 2u * (uint32_t)i] | m[0x5d7f85u + 2u * (uint32_t)i] << 8;   /* who they are */
+        if (again) moves(m, battle, i, &s.p[i]);
     }
     panel_set(&s);
 }
@@ -192,16 +219,6 @@ static void blit_part(const Img *m, int x, int y, int x0, int x1, int slant) {  
 static void blit(const Img *m, int x, int y) { if (m) blit_part(m, x, y, 0, m->w, 0); }
 
 /* a leaning box, its edges soft: xl to xr at its top, slid by `lean` at its bottom */
-static void lean_box(float xl, float xr, int y0, int y1, float lean, uint32_t c, float from) {   /* from: the part of its height left empty, at its top */
-    for (int y = y0 + (int)((float)(y1 - y0) * from); y < y1; y++) {
-        float k = lean * (float)(y - y0) / (float)(y1 - y0), a = xl + k, b = xr + k;
-        for (int x = (int)a; x <= (int)b; x++) {
-            float l = (float)x > a ? (float)x : a, r = (float)(x + 1) < b ? (float)(x + 1) : b;
-            if (r > l && x >= 0 && x < PANEL_W && y >= 0 && y < PANEL_H) s_px[y * PANEL_W + x] = mix(s_px[y * PANEL_W + x], c, (uint32_t)((r - l) * 255));
-        }
-    }
-}
-
 /* ---- letters (font.bin, make_font.py) */
 extern const uint8_t k_thor_font[];
 enum { FW = 48, FH = 60 };
@@ -244,146 +261,118 @@ static void text_c(int x, int w, float y, const char *s, float k, uint32_t c, ui
 }
 
 /* ---- the game's pictures */
-static Img *s_frame;          /* the menus' metal frame */
-static Img *s_hud[2], *s_bar[2], *s_bar_bg[2], *s_arc[2], *s_arc_bg[2], *s_pip[2], *s_danger;
-enum { HS = 20 };             /* the fight's gauges, 2.0 times the game's size */
-static int hs(float v) { return (int)(v * HS / 10.0f + 0.5f); }
 static Img *load_scaled(int afs, int file, int sub, int k, float s, int flip) {
     Img *a = art_load(afs, file, sub, k), *b = a ? art_scale(a, (int)((float)a->w * s), (int)((float)a->h * s), flip) : NULL;
     art_free(a);
     return b;
 }
-static Img *tint(const Img *m, uint32_t c) {
-    Img *o = m ? art_crop(m, 0, 0, m->w, m->h) : NULL;
-    for (int i = 0; o && i < o->w * o->h; i++) {
-        uint32_t p = o->px[i], r = p & 0xFF000000u;
-        for (int q = 0; q < 24; q += 8) {
-            uint32_t v = (p >> q & 255) * (c >> q & 255) / 160;   /* (the game's greys are dark) */
-            r |= (v > 255 ? 255 : v) << q;
-        }
-        o->px[i] = r;
-    }
-    return o;
-}
-static const uint32_t k_layer[4] = {RGB(235, 120, 10), RGB(225, 215, 10), RGB(0, 215, 0), RGB(60, 190, 255)};   /* the health's 1st, 2nd, 3rd bar, and the others */
-static Img *s_health[2][4], *s_tired[2][3], *s_lost[2];
-static void clock_open(void);
 static Img *s_button[22], *s_capsule[4];
-static const uint8_t k_button[22][3] = {   /* where each is on the game's picture: x, y, width (0x472420) */
-    {0, 0, 24}, {0, 24, 24}, {0, 48, 24}, {0, 72, 24}, {0, 96, 24}, {0, 120, 24}, {24, 144, 24}, {0, 144, 24}, {48, 144, 24}, {24, 0, 40}, {24, 24, 40},
-    {24, 72, 40}, {24, 96, 40}, {64, 0, 64}, {64, 72, 64}, {128, 0, 48}, {128, 48, 48}, {128, 24, 48}, {175, 0, 40}, {175, 24, 40}, {24, 48, 40}, {24, 120, 40}};
+static void buttons_open(void);
 void panel_open_disc(const char *iso) {
     if (s_art || art_open(iso)) return;
-    s_frame = art_load(ART_USA, 360, -1, 7);
-    for (int i = 0; i < 2; i++) {
-        const float k = HS / 10.0f;
-        Img *h = load_scaled(ART_USA, 0, 3, 11, k, i);
-        s_hud[i] = tint(h, RGB(200, 200, 200));
-        art_free(h);
-        s_bar[i] = load_scaled(ART_USA, 0, 3, 15, k, i);
-        s_bar_bg[i] = load_scaled(ART_USA, 0, 3, 13, k, i);
-        s_arc[i] = load_scaled(ART_USA, 0, 3, 17, k, i);
-        s_arc_bg[i] = load_scaled(ART_USA, 0, 3, 14, k, i);
-        s_pip[0] = s_pip[0] ? s_pip[0] : load_scaled(ART_USA, 0, 3, 12, k, 0);
-        s_pip[1] = s_pip[1] ? s_pip[1] : load_scaled(ART_USA, 0, 3, 16, k, 0);
-        for (int c = 0; c < 4; c++) s_health[i][c] = tint(s_bar[i], k_layer[c]);
-        s_lost[i] = tint(s_bar[i], RGB(235, 10, 10));
-        s_tired[i][0] = tint(s_arc[i], RGB(225, 215, 10));
-        s_tired[i][1] = tint(s_arc[i], RGB(235, 130, 10));
-        s_tired[i][2] = tint(s_arc[i], RGB(235, 20, 20));
-    }
-    clock_open();
-    s_danger = load_scaled(ART_USA, 0, 3, 18, HS / 10.0f, 0);
-    Img *b = art_load(ART_USA, 0, 8, 64);
-    for (int i = 0; b && i < 22; i++) {   /* the buttons */
-        const uint8_t *r = k_button[i];
-        Img *c = art_crop(b, r[0], r[1], r[2], 24);
-        s_button[i] = c ? art_scale(c, c->w * 9 / 4, c->h * 9 / 4, 0) : NULL;
-        art_free(c);
-    }
-    art_free(b);
-    b = art_load(ART_USA, 0, 3, 22);
+    buttons_open();
+    Img *b = art_load(ART_USA, 0, 3, 22);
     for (int i = 0; b && i < 4; i++) {   /* the capsules: red, green, yellow, grey */
         Img *c = art_crop(b, i == 3 ? 46 : 0, i == 3 ? 96 : i * 48, 44, 48);
         s_capsule[i] = c ? art_scale(c, 88, 96, 0) : NULL;
         art_free(c);
     }
     art_free(b);
-    s_art = s_frame && s_hud[0] && s_hud[1];
+    s_art = s_button[0] && s_capsule[0];
 }
 
-/* the fight's clock, as the game's: a light runs round it once a second. Drawn rather than read from the disc, so that it
-   is smooth at this size */
-static void clock_open(void) {}
+/* ---- shapes */
 static float edge(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-static void fight_clock(float t, int cx, int cy) {
-    const float R = 74;
-    int limit = t >= 0 && t < 60000;
-    float turn = limit ? 1 - fmodf(t, 60) / 60 : 0;   /* how far into this second */
-    int hurry = limit && t < 600;
-    uint32_t c_lit = hurry ? RGB(255, 70, 50) : RGB(70, 215, 255), c_dim = hurry ? RGB(90, 16, 24) : RGB(16, 44, 120);
-    for (int y = -90; y <= 90; y++)
-        for (int x = -90; x <= 90; x++) {
-            if (cy + y < 0 || cy + y >= PANEL_H) continue;
-            float d = sqrtf((float)(x * x + y * y));
-            if (d > R + 12) continue;
-            uint32_t *p = &s_px[(cy + y) * PANEL_W + cx + x];
-            if (d > R) *p = mix(*p, C_BLACK, (uint32_t)(130 * (1 - edge((d - R) / 12))));   /* its shadow */
-            float k = edge(R + 0.5f - d);
-            if (k <= 0) continue;
-            /* the metal ring, lit from above */
-            float v = 0.62f - 0.34f * (float)y / R;
-            uint32_t col = RGB(150 * v + 70, 165 * v + 70, 185 * v + 70);
-            col = mix(col, RGB(8, 14, 44), (uint32_t)(255 * edge(R - 6.5f - d)));
-            /* the light */
-            float in = edge(R - 8.5f - d) * edge(d - (R - 21.5f));
-            if (in > 0) {
-                float g = atan2f((float)x, (float)-y) / 6.2831853f;
-                if (g < 0) g += 1;
-                float behind = turn - g;
-                if (behind < 0) behind += 1;
-                float tail = limit ? edge(1 - behind / 0.8f) : 0.25f, head = limit ? edge((1 - behind) * 6.28f * (R - 15)) : 1;
-                uint32_t l = mix(c_dim, c_lit, (uint32_t)(255 * tail * tail * head));
-                if (limit && behind < 0.02f) l = mix(l, C_WHITE, 170);
-                col = mix(col, l, (uint32_t)(255 * in));
-            }
-            float f = edge(R - 23.5f - d);   /* the face */
-            if (f > 0) col = mix(col, mix(RGB(16, 34, 92), RGB(8, 16, 52), (uint32_t)(255 * edge(((float)y + R) / (2 * R)))), (uint32_t)(255 * f));
-            *p = mix(*p, col, (uint32_t)(255 * k));
-        }
-    if (limit) {
-        char n[8];
-        snprintf(n, sizeof n, "%d", (int)ceilf(t / 60));
-        float beat = hurry ? 1 + 0.12f * edge(1 - turn * 3) : 1, k = (n[2] ? 1.35f : 1.85f) * beat;
-        text((float)cx - text_w(n, k) / 2, (float)cy - 15.0f * k, n, k, c_lit, RGB(6, 12, 40));
-    } else {   /* no limit: the sign for ever */
-        for (int y = -20; y <= 20; y++)
-            for (int x = -36; x <= 36; x++) {
-                float a = sqrtf((fabsf((float)x) - 15.5f) * (fabsf((float)x) - 15.5f) + (float)(y * y));
-                float v = edge(4.2f - fabsf(a - 12.5f) + 0.5f);
-                if (v > 0) { uint32_t *p = &s_px[(cy + y) * PANEL_W + cx + x]; *p = mix(*p, c_lit, (uint32_t)(255 * v)); }
-            }
-    }
-}
-
-/* the frame stretched to any size: its corners as they are, its inside filled */
-static void frame(int x, int y, int w, int h, uint32_t c, uint32_t a) {
-    if (!s_frame) { fill(x, y, w, h, c, a); return; }
-    fill(x + 14, y + 14, w - 28, h - 28, c, a);
-    const int c0 = 46, fw = s_frame->w, fh = s_frame->h, k = h < 2 * c0 ? h / 2 : c0;
-    for (int j = 0; j < h; j++) {
-        int v = j < k ? j : j >= h - k ? fh - (h - j) : fh / 2;
+static void box(int x, int y, int w, int h, float r, uint32_t top, uint32_t low, uint32_t a, uint32_t line, float lw) {   /* round corners, one colour to another, an edge */
+    for (int j = 0; j < h; j++)
         for (int i = 0; i < w; i++) {
-            int u = i < c0 ? i : i >= w - c0 ? fw - (w - i) : 70;
-            uint32_t s = s_frame->px[v * fw + u], *d = &s_px[(y + j) * PANEL_W + x + i];
-            if (s >> 24) *d = mix(*d, s, s >> 24);
+            float qx = fabsf((float)i + 0.5f - (float)w / 2) - (float)w / 2 + r, qy = fabsf((float)j + 0.5f - (float)h / 2) - (float)h / 2 + r;
+            float ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0, d = sqrtf(ox * ox + oy * oy) + (qx > qy ? (qx < 0 ? qx : 0) : (qy < 0 ? qy : 0)) - r, k = edge(0.5f - d);
+            if (k <= 0) continue;
+            uint32_t *p = &s_px[(y + j) * PANEL_W + x + i], c = mix(*p, mix(top, low, (uint32_t)(255 * j / h)), a);
+            if (lw > 0) c = mix(c, line, (uint32_t)(255 * edge(d + lw + 0.5f)));
+            *p = mix(*p, c, (uint32_t)(255 * k));
         }
-    }
+}
+enum { I_HEART, I_BOLT, I_CLOCK, I_PAUSE, I_PLAY, I_FAST, I_LOCK };
+static int inside(int kind, float x, float y) {   /* from -1 to 1 */
+    static const float b[7][2] = {{0.3f, -1}, {-0.62f, 0.16f}, {-0.08f, 0.16f}, {-0.32f, 1}, {0.62f, -0.24f}, {0.1f, -0.24f}, {0.42f, -1}};
+    if (kind == I_HEART) { x *= 1.22f; y = 0.18f - y * 1.22f; float q = x * x + y * y - 1; return q * q * q - x * x * y * y * y <= 0; }
+    if (kind == I_PAUSE) return fabsf(x) > 0.2f && fabsf(x) < 0.65f && fabsf(y) < 0.8f;
+    if (kind == I_PLAY) return x > -0.55f && fabsf(y) < (0.85f - x) * 0.6f;
+    if (kind == I_FAST) { float q = x > 0 ? x : x + 0.95f; return fabsf(x) < 0.95f && fabsf(y) < (0.95f - q) * 0.8f; }
+    if (kind == I_LOCK) { float r = x * x + (y + 0.3f) * (y + 0.3f); return (fabsf(x) < 0.68f && y > -0.1f && y < 0.85f && !(fabsf(x) < 0.1f && y > 0.2f && y < 0.55f)) || (y <= -0.1f && (y > -0.3f ? fabsf(x) < 0.5f && fabsf(x) > 0.29f : r < 0.25f && r > 0.084f)); }
+    if (kind == I_CLOCK) { float r = x * x + y * y; return (r < 0.9f && r > 0.56f) || (fabsf(x) < 0.09f && y > -0.52f && y < 0.09f) || (fabsf(y) < 0.09f && x > -0.09f && x < 0.42f); }
+    int in = 0;
+    for (int i = 0, j = 6; i < 7; j = i++)
+        if ((b[i][1] > y) != (b[j][1] > y) && x < (b[j][0] - b[i][0]) * (y - b[i][1]) / (b[j][1] - b[i][1]) + b[i][0]) in = !in;
+    return in;
+}
+static void sign(int kind, int cx, int cy, int r, uint32_t c) {
+    for (int j = -r; j < r; j++)
+        for (int i = -r; i < r; i++) {
+            int n = 0;
+            for (int q = 0; q < 16; q++) n += inside(kind, ((float)i + (float)(q & 3) / 4 + 0.125f) / (float)r, ((float)j + (float)(q >> 2) / 4 + 0.125f) / (float)r);
+            uint32_t *p = &s_px[(cy + j) * PANEL_W + cx + i];
+            if (n) *p = mix(*p, c, (uint32_t)(n * 255 / 16));
+        }
 }
 
 /* ---- what stays the same from one picture to the next: drawn once, kept */
 static uint32_t s_back[PANEL_W * PANEL_H];
 static uint64_t s_back_key;
+
+/* ---- the buttons, as the PS2's: the game's own list says P K G E B C D for square, triangle, cross, circle, L2, L1, R1 (its
+   default controls). In the order of the game's pictures (icon()). */
+static const char *const k_button[22] = {"<", ">", "P", "K", "G", "E", "L1", "L2", "R1", "<P", "<K", ">P", ">K", "<P+K", ">P+K", "P+K", "P+G", "E+G", "<E", ">E", "^E", "vE"};
+static int mark(char c, float x, float y) {   /* inside it: pixels from its middle */
+    float t;
+    switch (c) {
+        case 'E': t = sqrtf(x * x + y * y); return t > 11.6f && t < 16.2f;
+        case 'P': t = fabsf(x) > fabsf(y) ? fabsf(x) : fabsf(y); return t > 10 && t < 14.4f;
+        case 'G': t = fabsf(x) > fabsf(y) ? fabsf(x) : fabsf(y); return t < 13.5f && (fabsf(x + y) < 3.4f || fabsf(x - y) < 3.4f);
+        case 'K': y -= 4; t = y > 0.866f * fabsf(x) - 0.5f * y ? y : 0.866f * fabsf(x) - 0.5f * y; return t > 5.6f && t < 10;
+        case '+': return (fabsf(x) < 1.8f && fabsf(y) < 6.5f) || (fabsf(y) < 1.8f && fabsf(x) < 6.5f);
+        case '<': x = -x; break;
+        case '^': t = x; x = -y; y = t; break;
+        case 'v': t = x; x = y; y = t; break;
+    }
+    return (x > 0 && x < 15 && fabsf(y) < 15 - x) || (x > -14 && x <= 0 && fabsf(y) < 5.5f);
+}
+static void buttons_open(void) {
+    uint32_t *px = s_px;
+    s_px = s_back;
+    for (int i = 0; i < 22; i++) {
+        const char *t = k_button[i];
+        int word = *t == 'L' || *t == 'R', n = (int)strlen(t), w = word ? 66 : 14;
+        const int h = 54;
+        for (const char *q = t; !word && *q; q++) w += *q == '+' ? 18 : 40;
+        fill(0, 0, w, h, C_BLACK, 255);
+        box(0, 0, w, h, (float)(word ? 16 : h / 2), RGB(72, 76, 92), RGB(22, 24, 34), 255, RGB(140, 146, 168), 2);
+        if (word) text_c(0, w, 14, t, 0.85f, C_WHITE, C_BLACK);
+        float cx = 7;
+        for (int k = 0; k < n && !word; k++) {
+            uint32_t c = t[k] == 'P' ? RGB(255, 130, 215) : t[k] == 'K' ? RGB(70, 228, 150) : t[k] == 'G' ? RGB(120, 165, 255) : t[k] == 'E' ? RGB(255, 92, 100) : t[k] == '+' ? RGB(190, 196, 214) : C_WHITE;
+            float cw = t[k] == '+' ? 18 : 40;
+            for (int y = 0; y < h; y++)
+                for (int x = (int)cx; x < (int)(cx + cw); x++) {
+                    int in = 0;
+                    for (int q = 0; q < 16; q++) in += mark(t[k], (float)x + (float)(q & 3) / 4 + 0.125f - cx - cw / 2, (float)y + (float)(q >> 2) / 4 + 0.125f - (float)h / 2);
+                    if (in) s_px[y * PANEL_W + x] = mix(s_px[y * PANEL_W + x], c, (uint32_t)(in * 255 / 16));
+                }
+            cx += cw;
+        }
+        const Img all = {.w = PANEL_W, .h = PANEL_H, .px = s_back};
+        Img *o = s_button[i] = art_crop(&all, 0, 0, w, h);
+        for (int y = 0; o && y < h; y++)   /* round */
+            for (int x = 0; x < w; x++) {
+                float r = word ? 16 : h / 2, qx = fabsf((float)x + 0.5f - (float)w / 2) - (float)w / 2 + r, qy = fabsf((float)y + 0.5f - (float)h / 2) - (float)h / 2 + r;
+                float a = qx > 0 && qy > 0 ? edge(r + 0.5f - sqrtf(qx * qx + qy * qy)) : 1;
+                o->px[y * w + x] = (o->px[y * w + x] & 0xFFFFFFu) | (uint32_t)(255 * a) << 24;
+            }
+    }
+    s_px = px;
+}
 /* the big portraits are in the order of the studio's names: DATA_CMN's file of player 1's (player 2's follows), by the
    fighter's number (the order of the faces, DATA_CMN 1088); the names are in DATA_USA 125 */
 static const struct { short portrait, name; } k_who[42] = {
@@ -391,7 +380,7 @@ static const struct { short portrait, name; } k_who[42] = {
     {1049, 32}, {1057, 34}, {1075, 27}, {1085, 42}, {1069, 36}, {1077, 40}, {1041, 67}, {1055, 62}, {1061, 35}, {1051, 33}, {1037, 43},
     {1063, 58}, {1027, 57}, {1001, 56}, {1003, 55}, {1005, 54}, {1009, 53}, {1021, 60}, {1015, 52}, {1017, 51}, {1019, 50}, {1025, 49},
     {1023, 47}, {1011, 48}, {1013, 45}, {1007, 46}, {1067, 44}, {1079, 64}, {1065, 63}, {1047, 68}, {1059, 69}};
-enum { TAB_Y = 944, TAB_H = 120, HUD_Y = 10, PORTRAIT_W = 720, PORTRAIT_H = 880 };
+enum { TAB_Y = 956, TAB_H = 108, PORTRAIT_W = 720, PORTRAIT_H = 880 };
 
 static void cover(Img *m, int x, int w, int h) {   /* fills a box at the top of the screen, cut to its shape */
     if (!m) return;
@@ -467,7 +456,7 @@ static Img *portrait(int id, int red, int *both) {   /* both: cut on its left to
     return o;
 }
 static float soft(float v) { v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); }
-static void back_fight(int a, int b) {
+static void back_duel(int a, int b, uint32_t dark) {   /* both fighters, behind a page */
     const int h = TAB_Y - 16;
     const uint32_t c_red = RGB(130, 50, 65);
     int cut[2];
@@ -483,19 +472,10 @@ static void back_fight(int a, int b) {
                 uint32_t q = m[i]->px[v * PORTRAIT_W + u];
                 c = mix(c, q, (uint32_t)(k * (float)(q >> 24)));
             }
-            /* darker all round, most at the bottom and behind the gauges */
-            float dx = ((float)x - 620) / 620, dy = ((float)y - 470) / 470, e = dx * dx * dx * dx * 0.5f + dy * dy * dy * dy * 0.35f;
-            float low = soft(((float)y - 640) / 288), top = 0.75f * soft((240 - (float)y) / 240);
-            float k = 1 - (1 - (e > 0.85f ? 0.85f : e)) * (1 - low) * (1 - top);
-            s_px[y * PANEL_W + x] = mix(c, C_NIGHT, (uint32_t)(k * 255));
+            s_px[y * PANEL_W + x] = mix(c, C_NIGHT, dark);
         }
-    for (int i = 0; i < 2; i++) {
-        int id = i ? b : a;
-        Img *n = id < 42 ? load_scaled(ART_USA, 125, -1, k_who[id].name, 2.3f, 0) : NULL;
-        if (n) blit(n, i ? PANEL_W - 50 - n->w : 50, h - 14 - n->h);
-        art_free(n);
-        art_free(m[i]);
-    }
+    art_free(m[0]);
+    art_free(m[1]);
 }
 static void back_title(void) {
     cover(art_load(ART_USA, 358, -1, 8), 0, PANEL_W, PANEL_H);
@@ -509,60 +489,133 @@ static void back_title(void) {
     put(358, 0, 2.1f, 890, 680);       /* Vegeta */
     put(358, 33, 2.3f, 620, 220);      /* the title */
 }
-static void back_extras(void) {
-    cover(art_load(ART_USA, 360, -1, 10), 0, PANEL_W, PANEL_H);   /* Kami's Lookout */
-    fill(0, 0, PANEL_W, PANEL_H, C_NIGHT, 70);
-}
 static Img *white(Img *m) {   /* the help's letters are black */
     for (int i = 0; m && i < m->w * m->h; i++) m->px[i] |= 0xFFFFFFu;
     return m;
 }
-static void put_in(Img *m, int x, int cy, int w, int h, float most) {   /* as big as fits, to the left, by its middle line */
+static void put_in(Img *m, int x, int cy, int w, int h, float most, float wide) {   /* as big as fits, to the left, by its middle line */
     if (!m || m->w < 9) { art_free(m); return; }
     float k = most;
-    if ((float)m->w * k > (float)w) k = (float)w / (float)m->w;
+    if ((float)m->w * k * wide > (float)w) k = (float)w / (float)m->w / wide;
     if ((float)m->h * k > (float)h) k = (float)h / (float)m->h;
-    Img *o = art_scale(m, (int)((float)m->w * k), (int)((float)m->h * k), 0);
+    Img *o = art_scale(m, (int)((float)m->w * k * wide), (int)((float)m->h * k), 0);
     if (o) blit(o, x, cy - o->h / 2);
     art_free(o);
     art_free(m);
 }
-enum { LIST_Y = 306, LIST_H = 610, COMBO_ROWS = 9, COMBO_COLS = 2 };
-static void back_sky(int who) {   /* behind the lists */
-    cover(art_load(ART_USA, 360, -1, 10), 0, PANEL_W, PANEL_H);
-    fill(0, 0, PANEL_W, PANEL_H, who ? RGB(70, 16, 34) : RGB(10, 28, 80), 190);
-    for (int y = 0; y < 220; y++) fill(0, y, PANEL_W, 1, C_NIGHT, (uint32_t)(150 * (220 - y) / 220));
+static void without_word(Img *m) {   /* a text's picture without its first word (the buttons, shown on their own) */
+    int y0 = -1, y1 = m ? m->h : 0;
+    for (int y = 0; m && y < m->h; y++) {
+        int any = 0;
+        for (int x = 0; x < m->w; x++) any |= m->px[y * m->w + x] >> 24 > 40;
+        if (any && y0 < 0) y0 = y;
+        else if (!any && y0 >= 0 && y - y0 > 8) { y1 = y; break; }
+    }
+    int seen = 0, gap = 0, at = 0;
+    for (int x = 0; y0 >= 0 && x < m->w && !at; x++) {
+        int any = 0;
+        for (int y = y0; y < y1; y++) any |= m->px[y * m->w + x] >> 24 > 40;
+        if (any && seen && gap >= 4) at = x;
+        if (any) { seen = 1; gap = 0; } else gap++;
+    }
+    for (int y = y0; at && y < y1; y++)
+        for (int x = 0; x < m->w; x++) m->px[y * m->w + x] = x + at < m->w ? m->px[y * m->w + x + at] : 0;
 }
-static void back_skills(const PanelFighter *f) {
-    back_sky(s_who);
-    if (!f->skills) text_c(60, 1120, 560, "No capsules in this fight", 1.4f, C_WHITE, C_BLACK);
-    int n = f->skills, h = n ? LIST_H / n : 0;
-    if (h > 150) h = 150;
-    for (int i = 0; i < n; i++) {
-        int y = LIST_Y + i * h, cy = y + (h - 8) / 2, t = f->skill[i].text, kind = f->skill[i].type;
-        uint32_t c = kind == 0 ? RGB(20, 92, 44) : kind == 1 ? RGB(112, 88, 10) : RGB(120, 22, 30);
-        fill(24, y, 1192, h - 8, C_BLACK, 150);
-        fill(24, y, 104, h - 8, c, 220);
-        fill(24, y, 6, h - 8, kind == 0 ? RGB(60, 230, 100) : kind == 1 ? RGB(255, 210, 40) : RGB(255, 70, 70), 255);
-        Img *k = s_capsule[kind == 0 ? 1 : kind == 1 ? 2 : 0];
-        if (k) { Img *z = art_crop(k, 0, 0, k->w, k->h); put_in(z, 34, cy, 88, h - 14, 1); }
-        char lv[16];
-        snprintf(lv, sizeof lv, "LV %d", f->skill[i].level);
-        int two = h >= 100;
-        put_in(art_load(ART_USA, t, -1, 0), 146, two ? y + (h - 8) * 36 / 100 : cy, 290, two ? (h - 8) * 55 / 100 : h - 16, 2.0f);
-        if (two) text(152, (float)y + (float)(h - 8) * 0.68f, lv, 0.75f, C_GOLD, C_BLACK);
-        put_in(white(art_load(ART_USA, t, -1, 2)), 456, cy, 320, h - 18, 1.55f);
-        put_in(white(art_load(ART_USA, t, -1, 3)), 796, cy, 404, h - 18, 1.55f);
+enum { LIST_Y = 148, LIST_H = 780, COMBO_ROWS = 11, COMBO_COLS = 2 };
+static const uint32_t k_side[2][3] = {{RGB(44, 128, 232), RGB(16, 56, 140), RGB(130, 196, 255)}, {RGB(226, 56, 66), RGB(124, 16, 34), RGB(255, 150, 150)}};
+static void name_of(int id, int x, int cy, int right, float k) {   /* x: its left, or its right end */
+    Img *n = id < 42 ? load_scaled(ART_USA, 125, -1, k_who[id].name, k, 0) : NULL;
+    if (n) blit(n, right ? x - n->w : x, cy - n->h / 2);
+    art_free(n);
+}
+static void nameplate(int p, int id, int x, int w) {   /* the face outside, the name by it */
+    box(x, 16, w, 116, 26, k_side[p][0], k_side[p][1], 235, k_side[p][2], 3);
+    Img *f = id < 42 ? load_scaled(ART_CMN, 1088, -1, id, 2.0f, 0) : NULL;
+    if (f) blit(f, p ? x + w - 24 - f->w : x + 24, 16 + (116 - f->h) / 2);
+    int fw = f ? f->w + 44 : 30;
+    art_free(f);
+    name_of(id, p ? x + w - fw : x + fw, 74, p, 2.1f);
+}
+static Img *lines_after(Img *m) {   /* a text's picture without its first line */
+    int y = 0, seen = 0;
+    for (; m && y < m->h; y++) {
+        int any = 0;
+        for (int x = 0; x < m->w; x++) any |= m->px[y * m->w + x] >> 24 > 40;
+        if (any) seen = 1;
+        else if (seen) break;
+    }
+    Img *o = m && y < m->h - 6 ? art_crop(m, 0, y, m->w, m->h - y) : NULL;
+    for (int i = 0, any = 0; o && i < o->w * o->h; i++) { any |= o->px[i] >> 24 > 40; if (i == o->w * o->h - 1 && !any) { art_free(o); o = NULL; break; } }
+    if (o) art_free(m);
+    return o ? o : m;
+}
+static Img *trimmed(Img *m) {   /* without what is empty round it */
+    if (!m) return NULL;
+    int x0 = m->w, x1 = 0, y0 = m->h, y1 = 0;
+    for (int y = 0; y < m->h; y++)
+        for (int x = 0; x < m->w; x++)
+            if (m->px[y * m->w + x] >> 24 > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    Img *o = x1 >= x0 && y1 >= y0 ? art_crop(m, x0, y0, x1 - x0 + 1, y1 - y0 + 1) : NULL;
+    art_free(m);
+    return o;
+}
+static void back_skills(const PanelState *s, const int id[2]) {   /* player 1's on the left, player 2's on the right */
+    back_duel(id[0], id[1], 120);
+    for (int p = 0; p < 2; p++) {
+        const PanelFighter *f = &s->p[p];
+        const int x = p ? 628 : 16, w = 596, n = f->skills;
+        nameplate(p, id[p], x, w);
+        if (!n) { box(x, LIST_Y, w, 100, 22, C_NIGHT, C_NIGHT, 200, 0, 0); text_c(x, w, LIST_Y + 36, "No capsules equipped", 0.95f, RGB(190, 200, 225), C_BLACK); }
+        int h = n ? LIST_H / n : 0;
+        if (h > 156) h = 156;
+        for (int i = 0; i < n; i++) {
+            int y = LIST_Y + i * h, b = h - 12, kind = f->skill[i].type, t = f->skill[i].text;
+            uint32_t c = kind == 0 ? RGB(40, 190, 90) : kind == 1 ? RGB(240, 190, 40) : RGB(236, 60, 60);
+            box(x, y, w, b, 22, RGB(22, 30, 66), RGB(10, 14, 38), 225, mix(C_NIGHT, c, 150), 2.5f);
+            int cd = b < 110 ? b - 14 : 104, cx = x + 16, cy = y + b / 2;
+            box(cx, cy - cd / 2, cd, cd, (float)cd / 2, mix(c, C_WHITE, 40), mix(c, C_BLACK, 130), 255, mix(c, C_WHITE, 110), 3);
+            Img *k = s_capsule[kind == 0 ? 1 : kind == 1 ? 2 : 0];
+            Img *kt = k ? trimmed(art_crop(k, 0, 0, k->w, k->h)) : NULL;
+            if (kt) {
+                float z = (float)cd * 0.74f / (float)(kt->w > kt->h ? kt->w : kt->h);
+                Img *o = art_scale(kt, (int)((float)kt->w * z), (int)((float)kt->h * z), 0);
+                if (o) blit(o, cx + (cd - o->w) / 2, cy - o->h / 2);
+                art_free(o); art_free(kt);
+            }
+            /* its buttons on the right */
+            int right = x + w - 18;
+            Img *bt[2] = {NULL, NULL};
+            for (int q = 0; q < 2; q++)
+                if (f->skill[i].press[q] && f->skill[i].press[q] <= 22) bt[q] = s_button[f->skill[i].press[q] - 1];
+            int two = bt[0] && bt[1] && b >= 126;   /* one over the other */
+            for (int q = 1; q >= 0; q--) {
+                if (!bt[q]) continue;
+                blit(bt[q], right - bt[q]->w, two ? (q ? cy + 4 : cy - 4 - bt[q]->h) : cy - bt[q]->h / 2);
+                if (!two || !q) right -= bt[q]->w + 8;
+            }
+            char lv[16];
+            snprintf(lv, sizeof lv, "Lv %d", f->skill[i].level);
+            int tx = cx + cd + 20, tw = right - 14 - tx, tall = b >= 92, ny = tall ? y + b * 33 / 100 : cy;
+            put_in(trimmed(art_load(ART_USA, t, -1, 0)), tx, ny, tw - 64, tall ? b * 36 / 100 : b - 24, 1.7f, 1.15f);
+            text((float)(tx + tw) - text_w(lv, 0.62f), (float)ny - 9, lv, 0.62f, mix(c, C_WHITE, 120), C_BLACK);
+            if (tall) {   /* what it costs; what it does */
+                Img *d = kind >= 2 ? lines_after(art_load(ART_USA, t, -1, 2)) : art_load(ART_USA, t, -1, f->skill[i].press[0] ? 2 : 3);
+                if (kind < 2 && f->skill[i].press[0]) { d = trimmed(d); without_word(d); without_word(d); }   /* (the arrow, the letter) */
+                put_in(white(trimmed(d)), tx, y + b * 71 / 100, tw, b * 46 / 100, 1.4f, 1.4f);
+            }
+        }
     }
 }
 static int combo_pages(const PanelFighter *f) { int n = (f->combos + COMBO_ROWS * COMBO_COLS - 1) / (COMBO_ROWS * COMBO_COLS); return n ? n : 1; }
-static void back_combos(const PanelFighter *f) {
-    back_sky(s_who);
+static void back_combos(const PanelState *s, const int id[2]) {   /* player 1's */
+    const PanelFighter *f = &s->p[0];
+    back_duel(id[0], id[1], 170);
+    nameplate(0, id[0], 16, 596);
     const int h = LIST_H / COMBO_ROWS;
     for (int i = 0; i < COMBO_ROWS * COMBO_COLS; i++) {
-        int k = s_page * COMBO_ROWS * COMBO_COLS + i, x = 24 + i / COMBO_ROWS * 602, y = LIST_Y + i % COMBO_ROWS * h;
+        int k = s_page * COMBO_ROWS * COMBO_COLS + i, x = 16 + i / COMBO_ROWS * 612, y = LIST_Y + i % COMBO_ROWS * h;
         if (k >= f->combos) break;
-        fill(x, y, 590, h - 6, C_BLACK, 150);
+        box(x, y, 596, h - 6, 14, RGB(22, 30, 66), RGB(10, 14, 38), 215, 0, 0);
         x += 14;
         for (int j = 0; j < 10 && f->combo[k][j]; j++) {
             Img *b = f->combo[k][j] <= 22 ? s_button[f->combo[k][j] - 1] : NULL;
@@ -576,23 +629,29 @@ static uint64_t hash(const void *p, size_t n, uint64_t h) {
     for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t *)p)[i]) * 1099511628211ull;
     return h;
 }
-static void back(int page, const PanelState *s, int a, int b) {   /* 0 nothing, 1 extras, 2 the title, 3 the fight, 4 skills, 5 combos */
-    const PanelFighter *f = &s->p[s_who];
-    int k[5] = {page, page == 3 ? a * 64 + b : 0, page > 3 ? s_who : 0, page == 5 ? s_page : 0, 0};
+enum { B_NONE, B_TITLE, B_HOME, B_SKILLS, B_COMBOS };
+static void back_home(const int id[2]) {
+    back_duel(id[0], id[1], 0);
+    for (int y = 0; y < TAB_Y - 16; y++) fill(0, y, PANEL_W, 1, C_NIGHT, (uint32_t)(235 * soft(((float)y - 360) / 330)));
+    for (int y = 0; y < 60; y++) fill(0, y, PANEL_W, 1, C_NIGHT, (uint32_t)(110 * (60 - y) / 60));
+    name_of(id[0], 40, 636, 0, 2.5f);
+    name_of(id[1], PANEL_W - 40, 636, 1, 2.5f);
+}
+static void back(int page, const PanelState *s, const int id[2]) {
+    int k[4] = {page, page > B_TITLE ? id[0] * 64 + id[1] : 0, page == B_COMBOS ? s_page : 0, s_art};
     uint64_t key = hash(k, sizeof k, 14695981039346656037ull);
-    if (page == 4) key = hash(f->skill, sizeof f->skill, key);
-    if (page == 5) key = hash(f->combo, sizeof f->combo, key);
+    for (int p = 0; p < 2 && page == B_SKILLS; p++) key = hash(s->p[p].skill, sizeof s->p[p].skill, key);
+    if (page == B_COMBOS) key = hash(s->p[0].combo, sizeof s->p[0].combo, key);
     if (key != s_back_key) {
         s_back_key = key;
         uint32_t *px = s_px;
         s_px = s_back;
         fill(0, 0, PANEL_W, PANEL_H, C_NIGHT, 255);
         if (s_art) switch (page) {
-            case 1: back_extras(); break;
-            case 2: back_title(); break;
-            case 3: back_fight(a, b); break;
-            case 4: back_skills(f); break;
-            case 5: back_combos(f); break;
+            case B_TITLE: back_title(); break;
+            case B_HOME: back_home(id); break;
+            case B_SKILLS: back_skills(s, id); break;
+            case B_COMBOS: back_combos(s, id); break;
         }
         fill(0, TAB_Y - 16, PANEL_W, PANEL_H - TAB_Y + 16, C_NIGHT, 255);
         s_px = px;
@@ -601,97 +660,46 @@ static void back(int page, const PanelState *s, int a, int b) {   /* 0 nothing, 
 }
 
 /* ---- the screen */
-static int s_pages = 1, s_fight;
-static float frac(float v, float max) { float f = max > 0 ? v / max : 0; return f < 0 ? 0 : f > 1 ? 1 : f; }
+static int s_pages = 1, s_fight, s_timed, s_unlocked;
 typedef struct { int x, y, w, h; } Box;
-static Box tab_box(int i) { return (Box){16 + i * 242, TAB_Y, 240, TAB_H}; }   /* four pages, and pause */
-static const Box k_who_box[2] = {{24, 180, 430, 112}, {466, 180, 430, 112}}, k_next = {908, 180, 308, 112};
-static const Box k_grp[3] = {{40, 30, 373, 116}, {433, 30, 374, 116}, {827, 30, 373, 116}};
-static const struct { const char *name; int first, n; } k_groups[3] = {{"GAME", 0, 4}, {"PLAYER 1", 4, 6}, {"PLAYER 2", 10, 6}};
-static Box row_box(int i) { return (Box){40, 168 + i * 126, 1160, 116}; }
+static Box tab_box(int i) { return (Box){16 + i * 406, TAB_Y, 396, TAB_H}; }
+static const Box k_next = {928, 16, 296, 116}, k_pause = {450, 580, 340, 112};
+static Box cheat_box(int i) { return (Box){16 + i * 304, 716, 296, 212}; }
 static int in(Box b, int x, int y) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
-
 static void button(Box b, const char *t, int on) {
-    frame(b.x, b.y, b.w, b.h, on ? RGB(255, 176, 24) : RGB(28, 66, 140), on ? 255 : 225);
-    text_c(b.x + 30, b.w - 60, (float)b.y + (float)b.h / 2 - 19, t, 1.25f, on ? C_RED : C_WHITE, on ? C_WHITE : C_BLACK);
-}
-/* the game's gauges, where the game puts them on their frame (all in the game's 264 x 72 pixels; player 2's mirrored) */
-static void gauges(int i, const PanelFighter *f) {
-    if (!s_hud[i]) return;
-    int fw = s_hud[i]->w, ox = i ? PANEL_W - 8 - fw : 8, oy = HUD_Y;
-#define AT(img, gx) (i ? ox + fw - hs(gx) - (img)->w : ox + hs(gx))
-    blit(s_hud[i], ox, oy);
-    /* health: 1000 a bar, the one being lost over the next one */
-    Img *e = s_bar_bg[i];
-    if (e) blit(e, AT(e, 72), oy + hs(10));
-    float h = f->health < 0 ? 0 : f->health > 7000 ? 7000 : f->health;
-    int bars = h > 0 ? (int)ceilf(h / 1000) : 0;
-    for (int b = bars - 1; b <= bars; b++) {
-        if (b < 1) continue;
-        Img *m = s_health[i][b > 4 ? 3 : b - 1];
-        if (!m) continue;
-        float v = b == bars ? h / 1000 - (float)(b - 1) : 1.0f;
-        int n = hs(2) + (int)(v * (float)hs(172));
-        if (b < bars) n = m->w;
-        /* player 1's is full to the left, player 2's to the right */
-        if (i) blit_part(m, AT(m, 72), oy + hs(10), m->w - n, m->w + m->h, v < 1 ? -hs(3) : 0);
-        else blit_part(m, AT(m, 72), oy + hs(10), -m->h, n, v < 1 ? hs(3) : 0);
-    }
-    /* what was just lost, in red, going away */
-    static float shown[2];
-    if (h > shown[i] || shown[i] - h > 2000) shown[i] = h;
-    if (shown[i] > h) {
-        float lo = h - (float)(bars > 0 ? bars - 1 : 0) * 1000, hi = shown[i] - (float)(bars > 0 ? bars - 1 : 0) * 1000;
-        Img *m = s_lost[i];
-        int x0 = hs(2) + (int)(frac(lo, 1000) * (float)hs(172)), x1 = hs(2) + (int)(frac(hi, 1000) * (float)hs(172));
-        if (m && i) blit_part(m, AT(m, 72), oy + hs(10), m->w - x1, m->w - x0, -hs(3));
-        else if (m) blit_part(m, AT(m, 72), oy + hs(10), x0, x1, hs(3));
-        shown[i] -= 6;   /* (60 times a second) */
-        if (shown[i] < h) shown[i] = h;
-    }
-    for (int k = 0; k < 7; k++) {
-        Img *m = s_pip[k < bars];
-        if (m) blit(m, AT(m, 196.0f + 7.1f * (float)k), oy + hs(0.3f));
-    }
-    /* ki: seven, the first three longer */
-    float ki = f->ki_max > 0 ? f->ki / f->ki_max * 7 : 0;
-    for (int k = 0; k < 7; k++) {
-        float g = 75.5f + 11.07f * (float)k, v = frac(ki - (float)k, 1), x0 = (float)ox + g * HS / 10, x1 = x0 + 9.2f * HS / 10;
-        int tall = k < 3, y0 = oy + hs(24.6f), y1 = oy + hs(tall ? 46.8f : 39.5f);
-        float lean = -(tall ? 5.6f : 3.7f) * HS / 10;
-        if (i) { float t = x0; x0 = (float)(2 * ox + fw) - x1; x1 = (float)(2 * ox + fw) - t; lean = -lean; }
-        lean_box(x0, x1, y0, y1, lean, RGB(22, 26, 32), 0);
-        if (v > 0) lean_box(x0 + 2, x1 - 2, y0 + 2, y1 - 2, lean, f->ki < 1000.0f ? RGB(240, 10, 10) : v < 1 ? RGB(255, 140, 10) : RGB(255, 250, 0), 1 - v);
-    }
-    /* fatigue */
-    float t = frac(f->fatigue, f->fatigue_max > 0 ? f->fatigue_max : 1000.0f);
-    e = s_arc_bg[i];
-    if (e) blit(e, AT(e, 8.4f), oy + hs(51.7f));
-    Img *m = s_tired[i][t >= 0.99f ? 2 : t > 0.5f];
-    if (m && t > 0.005f) {
-        int n = hs(2) + (int)(t * (float)hs(60));
-        if (i) blit_part(m, AT(m, 8.4f), oy + hs(51.7f), m->w - n, m->w, 0);
-        else blit_part(m, AT(m, 8.4f), oy + hs(51.7f), 0, n, 0);
-    }
-}
-static void faces(int a, int b) {   /* in the gauges' windows; kept until the fighters change */
-    static Img *face[2];
-    static int who[2] = {-1, -1};
-    for (int i = 0; i < 2; i++) {
-        int id = i ? b : a;
-        if (who[i] != id) {
-            art_free(face[i]);
-            face[i] = id < 42 ? load_scaled(ART_CMN, 1088, -1, id, 1.9f, 0) : NULL;
-            who[i] = id;
-        }
-        if (face[i]) blit(face[i], (i ? PANEL_W - 8 - hs(41) : 8 + hs(41)) - face[i]->w / 2, HUD_Y + hs(30) - face[i]->h / 2);
-    }
+    box(b.x, b.y, b.w, b.h, 26, on ? RGB(255, 196, 50) : RGB(34, 48, 100), on ? RGB(240, 120, 10) : RGB(18, 26, 64), 255, on ? RGB(255, 236, 160) : RGB(70, 92, 168), 2.5f);
+    text_c(b.x + 24, b.w - 48, (float)(b.y + b.h / 2 - 17), t, 1.12f, C_WHITE, on ? RGB(130, 40, 0) : RGB(10, 14, 40));
 }
 
-static void danger(int i, const PanelFighter *f) {   /* out of ki: the game's warning, over the face */
-    if (!s_hud[i] || !s_danger || f->health <= 0 || f->ki >= 300.0f) return;
-    int fw = s_hud[i]->w, ox = i ? PANEL_W - 8 - fw : 8;
-    blit(s_danger, AT(s_danger, 13), HUD_Y + hs(34));
+/* the cheats: fill the gauges, the speed (runtime/cheats.c), the fight's clock, unlock everything (runtime/ux.c) */
+enum { C_FILL, C_SPEED, C_TIMER, C_UNLOCK, N_CHEAT };
+static uint32_t s_sure, s_flash;   /* until when, in ms: a second tap unlocks everything; the "fill" button is lit */
+static int until(uint32_t t) { return t && (int32_t)(t - now_ms()) > 0; }
+static void home(const PanelState *s) {
+    int lit = s->paused || panel_buttons() != 0, speed = *cheat_by_key("p1_speed") & 3;
+    Box b = k_pause;
+    box(b.x, b.y, b.w, b.h, (float)b.h / 2, lit ? RGB(255, 196, 50) : RGB(232, 58, 62), lit ? RGB(240, 120, 10) : RGB(136, 16, 34), 255, C_WHITE, 4);
+    const char *t = !s->fight ? "START" : s->paused ? "RESUME" : "PAUSE";
+    int tw = (int)text_w(t, 1.15f), x = b.x + (b.w - tw - 60) / 2;
+    sign(!s->fight || s->paused ? I_PLAY : I_PAUSE, x + 20, b.y + b.h / 2, 24, C_WHITE);
+    text((float)(x + 60), (float)(b.y + b.h / 2 - 17), t, 1.15f, C_WHITE, RGB(70, 6, 16));
+    static const char *const speeds[4] = {"Normal", "1.5x", "2x", "2.5x"}, *const names[N_CHEAT] = {"HEALTH + KI", "SPEED", "TIMER", "UNLOCK ALL"};
+    static const int sg[N_CHEAT] = {I_HEART, I_FAST, I_CLOCK, I_LOCK};
+    static const uint32_t c[N_CHEAT] = {RGB(255, 92, 104), RGB(120, 230, 140), RGB(96, 214, 255), RGB(255, 206, 70)};
+    int all = s->unlocked || ux_unlock_all();
+    int on[N_CHEAT] = {until(s_flash), speed, s_no_clock && s->timed, all}, live[N_CHEAT] = {s->fight, 1, s->timed, 1};
+    const char *now[N_CHEAT] = {"Fill up", speeds[speed], s->fight && !s->timed ? "No limit" : on[C_TIMER] ? "Stopped" : "Running",
+                                s->unlocked ? "Unlocked" : all ? "Load your save" : until(s_sure) ? "No undo! Tap again" : "Locked"};
+    for (int i = 0; i < N_CHEAT; i++) {
+        b = cheat_box(i);
+        int cx = b.x + b.w / 2, o = on[i] != 0;
+        uint32_t rim = o ? RGB(130, 40, 0) : RGB(10, 14, 40), ink = live[i] || o ? C_WHITE : RGB(104, 112, 144), ic = o ? C_WHITE : live[i] ? c[i] : ink;
+        box(b.x, b.y, b.w, b.h, 30, o ? RGB(255, 190, 50) : RGB(30, 42, 90), o ? RGB(232, 104, 8) : RGB(14, 20, 52), o ? 255 : 230, o ? RGB(255, 240, 170) : RGB(66, 88, 160), o ? 4 : 2.5f);
+        sign(sg[i], i == C_FILL ? cx - 42 : cx, b.y + 62, 38, ic);
+        if (i == C_FILL) sign(I_BOLT, cx + 42, b.y + 62, 38, o ? C_WHITE : live[i] ? RGB(255, 222, 60) : ink);
+        text_c(b.x + 20, b.w - 40, (float)b.y + 116, names[i], 0.95f, ink, rim);
+        text_c(b.x + 20, b.w - 40, (float)b.y + 160, i == C_TIMER && !s->fight ? "-" : now[i], 0.78f, o ? RGB(255, 250, 200) : i == C_UNLOCK && until(s_sure) ? C_GOLD : live[i] ? RGB(150, 172, 226) : ink, rim);
+    }
 }
 
 void panel_draw(uint32_t *px) {
@@ -703,98 +711,55 @@ void panel_draw(uint32_t *px) {
     memcpy(tx, s_text, sizeof tx);
     pthread_mutex_unlock(&s_mx);
     s_px = px;
-    int fight = s.running && s.fight, a = s.p[0].id, b = s.p[1].id, pages = combo_pages(&s.p[s_who]);
-    if (a < 0 || a > 42) a = 42;
-    if (b < 0 || b > 42) b = 42;
-    if (s_page >= pages) s_page = 0;
-    s_pages = pages;
+    int fight = s.running && s.fight, id[2];
+    for (int i = 0; i < 2; i++) id[i] = s.p[i].id < 0 || s.p[i].id > 42 ? 42 : s.p[i].id;
+    s_pages = combo_pages(&s.p[0]);
+    if (s_page >= s_pages) s_page = 0;
     s_fight = fight;
-    if (s_tab == T_EXTRAS) back(1, &s, 0, 0);
-    else if (!fight) back(s_art ? 2 : 0, &s, 0, 0);
-    else back(s_tab == T_SKILLS ? 4 : s_tab == T_COMBOS ? 5 : 3, &s, a, b);
-    static const char *const tabs[4] = {"FIGHT", "SKILLS", "COMBOS", "EXTRAS"};
-    for (int i = 0; i < 4; i++) button(tab_box(i), tabs[i], s_tab == i);
-    Box pb = tab_box(4);
-    int held = panel_buttons() != 0;
-    frame(pb.x, pb.y, pb.w, pb.h, !fight ? RGB(40, 44, 60) : s.paused || held ? RGB(255, 176, 24) : RGB(150, 24, 34), 255);
-    text_c(pb.x + 30, pb.w - 60, (float)pb.y + (float)pb.h / 2 - 19, s.paused ? "RESUME" : "PAUSE", 1.25f, fight ? C_WHITE : RGB(120, 124, 140), C_BLACK);
-    if (s_tab != T_EXTRAS) {
-        if (fight) {
-            gauges(0, &s.p[0]);
-            gauges(1, &s.p[1]);
-            faces(a, b);
-            danger(0, &s.p[0]);
-            danger(1, &s.p[1]);
-            fight_clock(s.time, 620, 88);
-        }
-        if (fight && s_tab != T_FIGHT) {
-            static Img *name[2];
-            static int who[2] = {-1, -1};
-            for (int i = 0; i < 2; i++) {
-                int id = i ? b : a;
-                if (who[i] != id) { art_free(name[i]); name[i] = id < 42 ? load_scaled(ART_USA, 125, -1, k_who[id].name, 1.9f, 0) : NULL; who[i] = id; }
-                Box w = k_who_box[i];
-                frame(w.x, w.y, w.w, w.h, s_who != i ? RGB(24, 28, 50) : i ? RGB(178, 34, 46) : RGB(30, 96, 190), 240);
-                if (name[i]) blit(name[i], w.x + (w.w - name[i]->w) / 2, w.y + (w.h - name[i]->h) / 2);
-            }
-            if (s_tab == T_COMBOS && pages > 1) {
-                char n[24];
-                snprintf(n, sizeof n, "PAGE %d/%d", s_page + 1, pages);
-                button(k_next, n, 0);
-            }
-        }
-        if (!fight && s_tab != T_FIGHT && s.running) {
-            fill(140, 440, 960, 150, C_BLACK, 190);
-            text_c(160, 920, 496, s_tab == T_SKILLS ? "Start a fight to see the skills" : "Start a fight to see the combos", 1.4f, C_WHITE, C_BLACK);
-        }
-        if (!fight && (!s_art || !s.running)) {
-            text_c(60, 1120, 420, ti, 2.0f, C_GOLD, C_BLACK);
-            text_c(60, 1120, 540, tx, 1.2f, C_WHITE, C_BLACK);
-        }
-        return;
+    s_timed = s.timed;
+    s_unlocked = s.unlocked;
+    back(!s_art ? B_NONE : !fight ? B_TITLE : s_tab == T_SKILLS ? B_SKILLS : s_tab == T_COMBOS ? B_COMBOS : B_HOME, &s, id);
+    static const char *const tabs[3] = {"HOME", "SKILLS", "COMBOS"};
+    for (int i = 0; i < 3; i++) button(tab_box(i), tabs[i], s_tab == i);
+    if (!s.running) {
+        box(140, 380, 960, 260, 30, C_BLACK, C_BLACK, 170, 0, 0);
+        text_c(160, 920, 430, ti, 2.0f, C_GOLD, C_BLACK);
+        text_c(160, 920, 550, tx, 1.2f, C_WHITE, C_BLACK);
+    } else if (s_tab == T_HOME) {
+        for (int y = 500; y < TAB_Y - 16 && !fight; y++) fill(0, y, PANEL_W, 1, C_NIGHT, (uint32_t)(220 * soft(((float)y - 500) / 220)));
+        home(&s);
     }
-    for (int i = 0; i < 3; i++) button(k_grp[i], k_groups[i].name, s_group == i);
-    for (int i = 0; i < k_groups[s_group].n; i++) {
-        int ch = k_groups[s_group].first + i;
-        if (ch >= cheats_count()) break;
-        Box r = row_box(i);
-        int v = *cheats_var(ch);
-        frame(r.x, r.y, r.w, r.h, v ? RGB(150, 40, 30) : RGB(20, 36, 84), 235);
-        text((float)r.x + 56, (float)r.y + 39, cheats_name(ch), 1.15f, C_WHITE, C_BLACK);
-        const char *l = cheats_label(ch, v);
-        text((float)(r.x + r.w - 56) - text_w(l, 1.15f), (float)r.y + 39, l, 1.15f, v ? C_GOLD : RGB(150, 225, 255), C_BLACK);
+    else if (fight && s_tab == T_COMBOS && s_pages > 1) {
+        char n[24];
+        snprintf(n, sizeof n, "PAGE %d/%d", s_page + 1, s_pages);
+        button(k_next, n, 0);
+    } else if (!fight) {
+        box(240, 790, 760, 124, 30, C_NIGHT, C_NIGHT, 225, RGB(66, 88, 160), 2.5f);
+        text_c(260, 720, 836, s_tab == T_SKILLS ? "Start a fight to see the skills" : "Start a fight to see the combos", 1.1f, C_WHITE, C_BLACK);
     }
 }
 
 void panel_touch(int x, int y) {
-    for (int i = 0; i < 4; i++)
-        if (in(tab_box(i), x, y)) { s_tab = i; return; }
-    if (in(tab_box(4), x, y)) {
-        if (s_fight) s_press = (now_ms() + 130) | 1;
-        return;
-    }
-    if (s_fight && (s_tab == T_SKILLS || s_tab == T_COMBOS)) {
-        for (int i = 0; i < 2; i++)
-            if (in(k_who_box[i], x, y)) { s_who = i; s_page = 0; return; }
-        if (s_tab == T_COMBOS && y >= k_next.y && y < TAB_Y - 16) s_page = (s_page + 1) % s_pages;   /* (the list itself too) */
-    }
-    if (s_tab != T_EXTRAS) return;
     for (int i = 0; i < 3; i++)
-        if (in(k_grp[i], x, y)) { s_group = i; return; }
-    for (int i = 0; i < k_groups[s_group].n; i++) {
-        int ch = k_groups[s_group].first + i;
-        if (ch < cheats_count() && in(row_box(i), x, y)) {
-            int *v = cheats_var(ch);
-            *v = (*v + 1) % cheats_values(ch);
+        if (in(tab_box(i), x, y)) { s_tab = i; return; }
+    if (s_tab == T_COMBOS && s_fight && y < TAB_Y - 16) s_page = (s_page + 1) % s_pages;   /* (anywhere on the list) */
+    if (s_tab != T_HOME) return;
+    if (in(k_pause, x, y)) s_press = (now_ms() + 130) | 1;
+    for (int i = 0; i < N_CHEAT; i++) {
+        if (!in(cheat_box(i), x, y)) continue;
+        if (i == C_FILL && s_fight) {
+            __atomic_store_n(&s_fill, 1, __ATOMIC_RELEASE);
+            s_flash = (now_ms() + 400) | 1;
+        } else if (i == C_TIMER && s_timed) s_no_clock = !s_no_clock;
+        else if (i == C_SPEED) {
+            int *v = cheat_by_key("p1_speed");
+            *v = (*v + 1) & 3;
             __atomic_store_n(&s_dirty, 1, __ATOMIC_RELEASE);
-            return;
+        } else if (i == C_UNLOCK && !s_unlocked && !ux_unlock_all()) {   /* (for good) */
+            if (!until(s_sure)) { s_sure = (now_ms() + 4000) | 1; return; }
+            s_sure = 0;
+            ux_unlock_toggle(1);
+            __atomic_store_n(&s_dirty, 1, __ATOMIC_RELEASE);
         }
     }
-}
-int panel_dead_zone_check(void) {
-    int bad = 0;
-    bad += TAB_H < 110 || k_next.h < 110 || tab_box(4).x + tab_box(4).w > PANEL_W;
-    for (int i = 0; i < 3; i++) bad += k_grp[i].h < 110;
-    Box b = row_box(5);
-    return bad + (b.h < 110) + (b.y + b.h > PANEL_H);
 }

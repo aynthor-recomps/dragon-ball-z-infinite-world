@@ -9,7 +9,7 @@
 </div>
 
 > [!IMPORTANT]
-> **In development.** Fights already run on macOS, with your own disc. The Android app for the Thor comes next.
+> **In development.** Fights run on macOS and on a virtual AYN Thor, with your own disc. Next: a real Thor.
 
 ## 🎯 Goal
 
@@ -19,9 +19,9 @@ A working game on **macOS first**, then the same game on **Android, made for the
 |:--|:--|
 | 1. Build the port on macOS (Apple silicon) | 🟢 Done |
 | 2. The bottom screen, with the game's own art | 🟢 Done; tested on macOS |
-| 3. Play on macOS | 🟡 Fights work; gamepad, saves and the other modes still to be tested |
-| 4. Android app, tested on a virtual Thor | ⚪ Next |
-| 5. Play on a real AYN Thor | ⚪ Last |
+| 3. Play on macOS | 🟡 Fights work; gamepad and the other modes still to be tested |
+| 4. Android app, tested on a virtual Thor | 🟢 Done |
+| 5. Play on a real AYN Thor | ⚪ Next |
 
 ## 📱 The bottom screen
 
@@ -29,11 +29,9 @@ Only the Thor uses it: on a Mac the game is one window. Its pictures come from y
 
 | Button | What it shows |
 |:--|:--|
-| **Fight** | Both fighters, with health, ki and the clock at the top |
-| **Skills** | Each fighter's capsules: what they do and how to use them |
-| **Combos** | Each fighter's combos, button by button |
-| **Extras** | Options changed by touch |
-| **Pause** | Pauses and resumes the fight |
+| **Home** | Pause, and four cheats: fill health and ki, speed, stop the timer, unlock everything |
+| **Skills** | Both fighters' capsules, side by side, and the buttons to use them |
+| **Combos** | Player 1's combos, button by button |
 
 ## ▶️ Try it on a Mac
 
@@ -51,6 +49,10 @@ Press **F** for full screen. To see the Thor's bottom screen too, add `--thor` a
 ```bash
 ./build-mac.sh disc/game.iso --thor
 ```
+
+## 📲 On the Thor
+
+See [Android notes](docs/ANDROID.md).
 
 ## 🎮 Controls
 
