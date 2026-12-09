@@ -3,6 +3,10 @@
     android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="33" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <queries>
+        <package android:name="io.github.aynthor_recomps.infiniteworld" />
+        <package android:name="io.github.aynthor_recomps.budokai4" />
+    </queries>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <!-- extractNativeLibs: the compiler and Python are programs, run from the app's own folder -->
     <application android:label="@string/app" android:icon="@drawable/icon" android:allowBackup="false" android:extractNativeLibs="true"

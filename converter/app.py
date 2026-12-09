@@ -5,7 +5,7 @@ Without a window:  app.py convert DISC.iso mac|win|android [OUT.apk]"""
 import os, sys
 
 if len(sys.argv) > 2 and sys.argv[1] == '--run':      # the packed app, as the Python that runs the port's tools
-    import bisect, collections, csv, math, re, runpy, struct, subprocess   # noqa: F401 (what the tools use, for PyInstaller to pack)
+    import runpy
     sys.argv = sys.argv[2:]
     sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[0])))
     runpy.run_path(sys.argv[0], run_name='__main__')
@@ -53,6 +53,8 @@ class App:
         self.mail = queue.Queue()
         self.w.after(50, self.listen)
         self.start()
+        if len(sys.argv) == 2 and sys.argv[1].lower().endswith('.iso'):      # (an .iso dropped on the app, on Windows)
+            self.read(sys.argv[1])
 
     # ---- pages
     def new(self, title, text='', image=None):
@@ -76,8 +78,10 @@ class App:
     def choose(self):
         iso = filedialog.askopenfilename(parent=self.w, title='Choose the game', filetypes=[('Disc image', '*.iso *.ISO'), ('All files', '*')])
         if iso:
-            self.new('Reading the game')
-            self.work(lambda: core.which(iso), lambda r: self.found(iso, *r), self.start)
+            self.read(iso)
+    def read(self, iso):
+        self.new('Reading the game')
+        self.work(lambda: core.which(iso), lambda r: self.found(iso, *r), self.start)
     def found(self, iso, game, name):
         self.iso, self.game, self.name = iso, game, name
         self.new(name, os.path.basename(iso), game)
