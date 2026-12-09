@@ -1,139 +1,114 @@
 <div align="center">
 
+<img src="converter/icons/infinite-world-256.png" width="80"> <img src="converter/icons/budokai4-256.png" width="80">
+
 # Dragon Ball Z: Infinite World e Budokai 4
 
-**Versões nativas para macOS, Windows e as duas telas do AYN Thor. Sem emulador.**
+**Nativo no AYN Thor (nas duas telas), Android, macOS e Windows. Sem emulador.**
 
 [English](README.md) · **Português**
 
-Faz parte de [**Jogos de Duas Telas para o AYN Thor**](https://github.com/aynthor-recomps/aynthor-dualscreen-recomps/blob/main/README.pt-BR.md), uma lista de todos os jogos nativos de duas telas para o Thor.
-
 </div>
 
-## ⬇️ Jogar
+## Índice
 
-Você precisa da sua própria cópia (`.iso`) de um destes. O conversor descobre sozinho qual é:
+- [Download](#download)
+- [O que é melhor que num emulador](#o-que-é-melhor-que-num-emulador)
+- [Modelos do AYN Thor](#modelos-do-ayn-thor)
+- [Como instalar](#como-instalar)
+- [Controles e extras](#controles-e-extras)
+- [Novidades](#novidades)
+- [Créditos e licença](#créditos-e-licença)
 
-| Jogo | Versão | Ícone |
-|:--|:--|:--:|
-| **Infinite World** | Americana (SLUS-21842) | <img src="converter/icons/infinite-world-256.png" width="48"> |
-| **Budokai 4** | O mod feito por fãs (testado: 0.5.8.5) | <img src="converter/icons/budokai4-256.png" width="48"> |
+## Download
 
-### 1. Baixe o conversor
-
-| Seu aparelho | Baixar |
+| Seu aparelho | Conversor |
 |:--|:--|
-| Mac (Apple Silicon, macOS 13 ou mais novo) | [DBZ-Converter-macOS.zip](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-macOS.zip) |
-| Windows 10 ou 11 (64 bits) | [DBZ-Converter-Windows.zip](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-Windows.zip) |
-| AYN Thor ou outro Android | [DBZ-Converter-Android.apk](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-Android.apk) |
+| **AYN Thor** ou outro Android | [DBZ-Converter-Android.apk](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-Android.apk) |
+| **Mac** (Apple Silicon, macOS 13+) | [DBZ-Converter-macOS.zip](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-macOS.zip) |
+| **Windows** 10 ou 11 (64 bits) | [DBZ-Converter-Windows.zip](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-Windows.zip) |
 
-### 2. No Mac ou no PC
+Você precisa da sua própria imagem do disco (`.iso`) do **Infinite World (USA)** ou do **Budokai 4** (o mod de fãs, versão 0.5.8.5). O conversor transforma ela no jogo no seu próprio aparelho. **Nenhum arquivo do jogo vem junto.**
 
-Descompacte o arquivo e abra o **DBZ Converter**. São três passos, mostrados no topo da janela (o conversor é em inglês).
+## O que é melhor que num emulador
 
-**Passo 1: o que você quer fazer?** É a única escolha:
+- 🎮 **Código nativo**: o jogo de PS2 traduzido para ARM e x86. Velocidade cheia, 60 fps, pouca bateria.
+- 🖥️ **Desenhado na resolução da sua tela**: 1080p no Thor, textos e bordas nítidos.
+- 📱 **A tela de baixo do Thor**: pausa, cheats, as habilidades dos dois lutadores e os combos do jogador 1, sempre à vista.
+- 🔘 **Botões de PlayStation** (□ △ ○ ✕) nas listas do próprio jogo.
+- 🔓 **Desbloquear tudo** em dois toques: todos os lutadores, habilidades, cenários e roupas, a história inteira, 9.999.999 Zenni.
+- ⚙️ **Opções**: tamanho da imagem, posição do HUD, resolução (de 100 a 70%) para aparelhos mais fracos.
 
-| Escolha | Quando | O que você recebe |
-|:--|:--|:--|
-| **Install on this Mac / PC** | Quer jogar neste computador | O jogo instalado, com ícone próprio |
-| **Make an .apk** | Quer jogar no AYN Thor ou em outro Android | Um arquivo para copiar e instalar lá |
+## Modelos do AYN Thor
 
-<img src="docs/images/desktop-1-what.png" width="640" alt="Passo 1">
+| Modelo | Chip | RAM | Situação |
+|:--|:--|:--|:--|
+| **Thor Max** | Snapdragon 8 Gen 2 | 16 GB | 🟢 Mesmo chip do Thor testado |
+| **Thor Pro** | Snapdragon 8 Gen 2 | 12 GB | 🟢 Mesmo chip do Thor testado |
+| **Thor** (básico) | Snapdragon 8 Gen 2 | 8 GB | 🟢 Testado: 60 fps, os dois jogos |
+| **Thor Lite** | Snapdragon 865 | 8 GB | 🟡 Deve rodar a 60 fps (veja abaixo), ainda não testado num |
 
-**Passo 2: escolha a sua `.iso`.** A etiqueta laranja no topo continua mostrando o que você escolheu.
+No 8 Gen 2, as lutas em 1080p usam uns 5% do processador e a GPU nunca faz o jogo esperar. O chip do Lite tem mais ou menos metade da velocidade, o que ainda deixa muita folga. Memória não é problema: o PS2 tinha 32 MB, e no Thor as texturas do jogo ocupam menos de 40 MB. Se um Lite ficar lento, ponha a **Resolução** em 90% ou 80% na tela de baixo.
 
-<img src="docs/images/desktop-2-game.png" width="640" alt="Passo 2">
+Outros Android: 64 bits, Android 9 ou mais novo, com **controle** (não há botões na tela). Com uma tela só, falta apenas o painel de baixo.
 
-**Passo 3: converter.** Ele mostra qual jogo encontrou, com o ícone. Clique em **Convert** (para .apk, ele pergunta antes onde salvar).
+## Como instalar
 
-<img src="docs/images/desktop-3-convert.png" width="640" alt="Passo 3">
+**No Thor, sem computador:**
 
-Leva alguns minutos:
+1. Instale o **DBZ-Converter-Android.apk** e abra. Toque em **Choose your game** e escolha o seu `.iso`.
+2. Toque em **Convert and install**. Se o Android pedir para permitir instalar apps, permita e volte.
+3. Espere uns minutos com o conversor aberto e toque em **Instalar**.
+4. Toque em **Play** e escolha o mesmo `.iso`. Guarde o `.iso`: o jogo lê ele.
 
-<img src="docs/images/desktop-4-progress.png" width="640" alt="Convertendo">
-
-**No fim:**
-
-| Instalado no computador | Um .apk para Android |
-|:--:|:--:|
-| <img src="docs/images/desktop-5-installed.png" width="400" alt="Pronto"> | <img src="docs/images/desktop-5-apk.png" width="400" alt=".apk pronto"> |
-| Clique em **Play**. Ele também fica em Aplicativos (Mac) ou no menu Iniciar (PC). | Copie o `.apk` e a `.iso` para o Thor, instale o `.apk`, abra o jogo e escolha a `.iso`. |
-
-Os dois jogos ficam instalados lado a lado, cada um com os seus saves.
+**No Mac ou PC:** descompacte, abra o **DBZ Converter**, escolha **Install on this computer** (ou **Make an .apk** para o Thor), escolha o `.iso` e clique em **Convert**.
 
 <details>
-<summary>O computador bloqueou o conversor</summary>
+<summary>Fotos de cada passo</summary>
 
-Ele não tem uma assinatura paga, então, na primeira vez:
-
-- **Mac**: tente abrir e depois vá em Ajustes do Sistema → Privacidade e Segurança → **Abrir Mesmo Assim**. Se ele pedir acesso aos arquivos ou ao disco, permita.
-- **Windows**: clique em **Mais informações** → **Executar assim mesmo**.
+| Android: escolher o .iso | Android: converter e instalar |
+|:--:|:--:|
+| <img src="docs/images/android-1-home.png" width="360"> | <img src="docs/images/android-2-found.png" width="360"> |
+| **Mac / PC: o que fazer** | **Mac / PC: converter** |
+| <img src="docs/images/desktop-1-what.png" width="360"> | <img src="docs/images/desktop-3-convert.png" width="360"> |
 
 </details>
 
-### 2. Ou direto no Android
+<details>
+<summary>Meu computador bloqueia o conversor</summary>
 
-Sem computador: o conversor monta o jogo no próprio aparelho e instala.
+Ele não tem certificado pago. **Mac**: Ajustes do Sistema → Privacidade e Segurança → **Abrir Mesmo Assim**. **Windows**: **Mais informações** → **Executar assim mesmo**.
 
-1. Instale o **DBZ-Converter-Android.apk** e abra. Toque em **Choose your game** e escolha a `.iso`.
-2. Ele mostra o jogo encontrado. Toque em **Convert and install**. Na primeira vez, o Android pede para deixar ele instalar apps: permita e volte.
-3. Deixe aberto por alguns minutos. Quando o Android perguntar, toque em **Install**.
-4. Toque em **Play** e escolha a mesma `.iso` no jogo.
-
-| 1. Escolher a .iso | 2. Converter e instalar |
-|:--:|:--:|
-| <img src="docs/images/android-1-home.png" width="400" alt="1"> | <img src="docs/images/android-2-found.png" width="400" alt="2"> |
-| **3. Esperar** | **4. Jogar** |
-| <img src="docs/images/android-3-progress.png" width="400" alt="3"> | <img src="docs/images/android-4-done.png" width="400" alt="4"> |
-
-Depois pode apagar o conversor, mas guarde a `.iso`: o jogo lê dela.
+</details>
 
 > [!WARNING]
-> O jogo convertido tem código do seu disco: **não compartilhe**. O conversor não tem nada do jogo.
+> O jogo convertido tem código do seu disco: não compartilhe.
 
-### Outros aparelhos Android
+## Controles e extras
 
-Deve rodar em qualquer aparelho ARM de 64 bits com Android 9 ou mais novo, mas **precisa de controle** (não há botões na tela). Com uma tela só, falta apenas o painel de baixo.
+Um controle funciona como o de PS2. **Desbloquear tudo**: no Thor, tela de baixo → **Home** → toque duas vezes em **Unlock all**. No Mac ou PC, segure **SELECT** (Backspace) → **Unlock all** → ✕ duas vezes. Não dá para desfazer: salve o jogo antes se quiser guardar o seu progresso.
 
-## 🚦 O que já foi testado
+<details>
+<summary>Teclado</summary>
 
-| Onde | Infinite World | Budokai 4 |
-|:--|:--|:--|
-| Mac (M4) | 🟢 Lutas | 🟢 Lutas |
-| Windows | ⚪ Ainda não | 🟡 Lutas, pelo Wine; falta um PC de verdade |
-| AYN Thor virtual | 🟢 Lutas | 🟡 Abre; lutas ainda não testadas |
-| AYN Thor ou celular de verdade | ⚪ Ainda não | ⚪ Ainda não |
+| PS2 | Tecla | PS2 | Tecla |
+|:--|:--|:--|:--|
+| Direcional | Setas | Analógico esquerdo | W A S D |
+| △ ○ ✕ □ | I L K J | L1 / R1 | Q / E |
+| START | Return | L2 / R2 | U / O |
+| SELECT | Backspace (segurar: extras) | Tela cheia | F |
 
-## 📱 A tela de baixo
+</details>
 
-Só o Thor usa: no Mac e no PC o jogo é uma janela só. As imagens vêm do seu próprio disco.
+## Novidades
 
-| Botão | O que mostra |
-|:--|:--|
-| **Home** | Pausa e quatro hacks: encher vida e ki, velocidade, parar o tempo, liberar tudo |
-| **Skills** | As cápsulas dos dois lutadores, lado a lado, e os botões de cada uma |
-| **Combos** | Os combos do jogador 1, botão por botão |
+- **1.1**: corrigida a defesa azul (modo imune) que podia ligar sozinha na luta e gastar o seu ki. Converta o disco de novo para receber. No Android, os analógicos têm zona morta e os gatilhos de mais controles funcionam.
+- **1.0**: primeira versão.
 
-As listas do próprio jogo mostram os mesmos botões □ △ ○ ✕ no lugar das letras.
+## Créditos e licença
 
-Os controles estão no [README em inglês](README.md#-controls).
+Baseado no [port de PS Vita](https://github.com/arielxflores/DBZ-Infinite-World-Vita) de [arielxflores](https://github.com/arielxflores), que recompilou o jogo. Obrigado também a [z3xox](https://github.com/z3xox) ([Tenkaichi3Decomp](https://github.com/z3xox/Tenkaichi3Decomp), a arte da borda dourada), [Rage-lab](https://github.com/Rage-lab/Dragonball-Z-Infinite-World-Decomp), Grognougnou ([códigos de cheat](https://www.grognougnou.com/dragonballz-infinite-world-cheats.html)) e todos em [THIRD_PARTY.md](THIRD_PARTY.md).
 
-## 💯 Jogo completo, 100%
+Licença: [AGPL-3.0](LICENSE). Compilar você mesmo: [macOS](docs/MACOS.md) · [Android](docs/ANDROID.md) · [conversor](docs/CONVERTER.md).
 
-**Unlock all** libera tudo de uma vez: personagens, habilidades, cenários, roupas, o Fighter's Road, a história inteira (30/30) e 9.999.999 de Zenni.
-
-| Onde | Como |
-|:--|:--|
-| **AYN Thor** | Na tela de baixo, em **Home**: toque duas vezes em **Unlock all** |
-| **Mac ou PC** | Segure **SELECT** (Backspace no teclado), escolha **Unlock all** e aperte ✕ (K) duas vezes |
-
-A tela se atualiza sozinha. Na história, ela volta para o título: escolha **Continue**, pois **New Story** recomeça do zero. Durante uma luta, vale quando ela acabar.
-
-> [!WARNING]
-> Não dá para desfazer. Salve o jogo (Options → Save/Load) para guardar.
-
-## 🙏 Créditos e licença
-
-Baseado no **[port de PS Vita](https://github.com/arielxflores/DBZ-Infinite-World-Vita) de [arielxflores](https://github.com/arielxflores)**. Licença [AGPL-3.0](LICENSE): quem receber o app também precisa receber o código.
-
-Dragon Ball Z: Infinite World pertence aos seus donos. **Nenhum arquivo do jogo está incluído.**
+Dragon Ball Z pertence aos seus donos, e o Budokai 4 à sua equipe de fãs. Faz parte do [AYN Thor Dual-Screen Games](https://github.com/aynthor-recomps/aynthor-dualscreen-recomps). Sem ligação com eles nem com a AYN.
