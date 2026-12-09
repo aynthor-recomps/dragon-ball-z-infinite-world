@@ -8,6 +8,8 @@
 
 [English](README.md) · **Português**
 
+<img src="docs/images/hero.jpg" alt="O jogo num AYN Thor, num Mac e num PC com Windows" width="100%">
+
 </div>
 
 ## Índice
