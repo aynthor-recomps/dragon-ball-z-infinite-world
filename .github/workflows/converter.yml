@@ -1,0 +1,84 @@
+# The converter for macOS and Windows. Nothing of the game's is in it: players convert their own disc on their own computer.
+name: Converter
+on:
+  workflow_dispatch:
+  push:
+    tags: ['converter-*']
+env:
+  ZIG: 0.17.1
+  SDL: 3.4.22
+  ELECTRON: 45.6.2      # (only for its ANGLE libraries)
+jobs:
+  android-kit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y ninja-build
+      - run: python3 converter/make_kit.py kit android
+        env: { JAVA_HOME: "${{ env.JAVA_HOME_17_X64 }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: android-kit, path: kit, retention-days: 3 }
+  app:
+    needs: android-kit
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-14, target: mac }
+          - { os: windows-latest, target: win }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v4
+        with: { name: android-kit, path: kit }
+      - run: pip install ziglang==$ZIG pyinstaller==6.22.3 pillow
+      - name: ANGLE's headers
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/google/angle dl/angle
+          git -C dl/angle sparse-checkout set include
+      - name: The kit
+        run: |
+          python converter/make_kit.py kit src
+          python converter/make_kit.py kit zig "$(python -c 'import ziglang, os; print(os.path.dirname(ziglang.__file__))')"
+      - name: The libraries (macOS)
+        if: matrix.target == 'mac'
+        run: |
+          curl -sfL -o dl/sdl.dmg https://github.com/libsdl-org/SDL/releases/download/release-$SDL/SDL3-$SDL.dmg
+          hdiutil attach -quiet -nobrowse -mountpoint dl/sdl dl/sdl.dmg
+          fw="$(ls -d dl/sdl/SDL3.xcframework/macos*/SDL3.framework)"
+          mkdir -p dl/sdlinc && cp -R "$fw/Versions/A/Headers" dl/sdlinc/SDL3
+          curl -sfL -o dl/electron.zip https://github.com/electron/electron/releases/download/v$ELECTRON/electron-v$ELECTRON-darwin-arm64.zip
+          unzip -qj dl/electron.zip '*/Libraries/libEGL.dylib' '*/Libraries/libGLESv2.dylib' -d dl/lib
+          python converter/make_kit.py kit include dl/sdlinc dl/angle/include
+          python converter/make_kit.py kit mac "$fw/Versions/A/SDL3" dl/lib
+      - name: The libraries (Windows)
+        if: matrix.target == 'win'
+        run: |
+          curl -sfL https://github.com/libsdl-org/SDL/releases/download/release-$SDL/SDL3-devel-$SDL-mingw.tar.gz | tar xz -C dl
+          curl -sfL -o dl/electron.zip https://github.com/electron/electron/releases/download/v$ELECTRON/electron-v$ELECTRON-win32-x64.zip
+          mkdir dl/lib && (cd dl/lib && 7z e -bso0 ../electron.zip libEGL.dll libGLESv2.dll d3dcompiler_47.dll)
+          python converter/make_kit.py kit include dl/SDL3-$SDL/x86_64-w64-mingw32/include dl/angle/include
+          python converter/make_kit.py kit win dl/SDL3-$SDL/x86_64-w64-mingw32 dl/lib
+      - name: Does it build?
+        run: |
+          python converter/smoke.py kit ${{ matrix.target }}
+          python converter/smoke.py kit android
+      - name: The app
+        run: pyinstaller --noconfirm --distpath dist --workpath build/pyi converter/converter.spec
+      - name: Pack (macOS)
+        if: matrix.target == 'mac'
+        run: |
+          app="dist/DBZ Converter.app"
+          cp -R kit "$app/Contents/Resources/kit"
+          codesign --force --sign - "$app"
+          ditto -c -k --keepParent "$app" DBZ-Converter-macOS.zip
+      - name: Pack (Windows)
+        if: matrix.target == 'win'
+        run: |
+          cp -R kit "dist/DBZ Converter/kit"
+          cd dist && 7z a -bso0 ../DBZ-Converter-Windows.zip "DBZ Converter"
+      - uses: actions/upload-artifact@v4
+        with: { name: "converter-${{ matrix.target }}", path: DBZ-Converter-*.zip, compression-level: 0, retention-days: 7 }

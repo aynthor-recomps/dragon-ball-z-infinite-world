@@ -65,7 +65,7 @@ public class MainActivity extends Activity implements DisplayManager.DisplayList
         t.setTextColor(0xFFFFFFFF);
         t.setGravity(Gravity.CENTER);
         t.setPadding(40, 0, 40, 40);
-        t.setText(problem != null ? problem : "Choose your own copy of the game\n(USA version, .iso)");
+        t.setText(problem != null ? problem : "Choose your own copy of the game, the .iso\n" + (budokai() ? "(Budokai 4)" : "(Infinite World, USA version)"));
         Button k = new Button(this);
         k.setText("Choose the .iso");
         k.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK));
@@ -80,7 +80,7 @@ public class MainActivity extends Activity implements DisplayManager.DisplayList
         Uri u = d.getData();
         try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (SecurityException e) { /* this time only */ }
         if (open(u)) getPreferences(MODE_PRIVATE).edit().putString("disc", u.toString()).apply();
-        else ask("This is not the USA version of the game (SLUS-21842).\nChoose another .iso");
+        else ask((budokai() ? "This is not Budokai 4." : "This is not the USA version of Infinite World (SLUS-21842).") + "\nChoose another .iso");
     }
     private boolean open(Uri u) {
         try {
@@ -91,13 +91,15 @@ public class MainActivity extends Activity implements DisplayManager.DisplayList
             return true;
         } catch (Exception e) { return false; }
     }
-    private static boolean isGame(ParcelFileDescriptor f) throws Exception {   /* the disc's first folder names the program */
+    /* which of the games this app is (android/base-apk.sh) */
+    private boolean budokai() { return getPackageName().endsWith("budokai4"); }
+    private boolean isGame(ParcelFileDescriptor f) throws Exception {   /* the disc's first folder names the program */
         byte[] b = new byte[2048];
         if (android.system.Os.pread(f.getFileDescriptor(), b, 0, 2048, 16 * 2048L) != 2048 || b[1] != 'C' || b[2] != 'D') return false;
         long at = ((b[158] & 255) | (b[159] & 255) << 8 | (b[160] & 255) << 16 | (long) (b[161] & 255) << 24) * 2048;
         byte[] d = new byte[2048];
         android.system.Os.pread(f.getFileDescriptor(), d, 0, 2048, at);
-        return new String(d, "ISO-8859-1").contains("SLUS_218.42");
+        return new String(d, "ISO-8859-1").contains(budokai() ? "SLES_444.44" : "SLUS_218.42");
     }
 
     /* ---- the two screens */
