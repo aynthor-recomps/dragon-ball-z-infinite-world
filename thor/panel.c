@@ -697,27 +697,35 @@ static void button(Box b, const char *t, int on) {
 enum { C_FILL, C_SPEED, C_TIMER, C_UNLOCK, N_CHEAT };
 static uint32_t s_sure, s_flash;   /* until when, in ms: a second tap unlocks everything; the "fill" button is lit */
 static int until(uint32_t t) { return t && (int32_t)(t - now_ms()) > 0; }
+static const int k_sign[N_CHEAT] = {I_HEART, I_FAST, I_CLOCK, I_LOCK};
+static void cheat_names(int fight, int timed, int unlocked, const char **name, int *on, int *live) {
+    static const char *const speeds[4] = {"Speed", "Speed 1.5x", "Speed 2x", "Speed 2.5x"};
+    int speed = *cheat_by_key("p1_speed") & 3, all = unlocked || ux_unlock_all(), sure = until(s_sure) && !all;
+    on[C_FILL] = until(s_flash); on[C_SPEED] = speed; on[C_TIMER] = s_no_clock && timed; on[C_UNLOCK] = all || sure;
+    live[C_FILL] = fight; live[C_SPEED] = 1; live[C_TIMER] = timed; live[C_UNLOCK] = 1;
+    name[C_FILL] = "Fill health + ki";
+    name[C_SPEED] = speeds[speed];
+    name[C_TIMER] = on[C_TIMER] ? "Time stopped" : "Stop time";
+    name[C_UNLOCK] = all ? "All unlocked" : sure ? "No undo! Tap again" : "Unlock all";
+}
 static void home(const PanelState *s) {   /* one thing stands out: the pause; the cheats are quiet until they are on */
-    int lit = panel_buttons() != 0, speed = *cheat_by_key("p1_speed") & 3;
+    int lit = panel_buttons() != 0;
     Box b = k_pause;
     box(b.x, b.y, b.w, b.h, (float)b.h / 2, lit ? RGB(255, 226, 120) : RGB(255, 178, 44), lit ? RGB(250, 160, 40) : RGB(242, 112, 10), 255, 0, 0);
     const char *t = !s->fight ? "START" : s->paused ? "RESUME" : "PAUSE";
     int tw = (int)text_w(t, 1.5f), x = b.x + (b.w - tw - 72) / 2;
     sign(!s->fight || s->paused ? I_PLAY : I_PAUSE, x + 24, b.y + b.h / 2, 30, C_WHITE);
     text((float)(x + 72), (float)(b.y + b.h / 2 - 23), t, 1.5f, C_WHITE, RGB(150, 60, 0));
-    static const char *const speeds[4] = {"Speed", "Speed 1.5x", "Speed 2x", "Speed 2.5x"};
-    static const int sg[N_CHEAT] = {I_HEART, I_FAST, I_CLOCK, I_LOCK};
-    int all = s->unlocked || ux_unlock_all(), sure = until(s_sure) && !all;
-    int on[N_CHEAT] = {until(s_flash), speed, s_no_clock && s->timed, all || sure}, live[N_CHEAT] = {s->fight, 1, s->timed, 1};
-    const char *name[N_CHEAT] = {"Fill health + ki", speeds[speed], on[C_TIMER] ? "Time stopped" : "Stop time",
-                                 s->unlocked ? "All unlocked" : all ? "Load your save" : sure ? "No undo! Tap again" : "Unlock all"};
+    const char *name[N_CHEAT];
+    int on[N_CHEAT], live[N_CHEAT];
+    cheat_names(s->fight, s->timed, s->unlocked, name, on, live);
     box(16, cheat_box(0).y, 4 * cheat_box(0).w, cheat_box(0).h, 30, RGB(26, 35, 74), RGB(22, 30, 64), 235, 0, 0);
     for (int i = 0; i < N_CHEAT; i++) {
         b = cheat_box(i);
         int cx = b.x + b.w / 2;
         uint32_t ink = on[i] ? RGB(255, 190, 60) : live[i] ? RGB(206, 216, 242) : RGB(84, 94, 134);
         if (i) fill(b.x - 1, b.y + 30, 2, b.h - 60, RGB(58, 70, 118), 255);
-        sign(sg[i], i == C_FILL ? cx - 32 : cx, b.y + 46, 28, ink);
+        sign(k_sign[i], i == C_FILL ? cx - 32 : cx, b.y + 46, 28, ink);
         if (i == C_FILL) sign(I_BOLT, cx + 32, b.y + 46, 28, ink);
         text_c(b.x + 16, b.w - 32, (float)b.y + 91, name[i], 0.78f, ink, RGB(22, 30, 64));
     }
@@ -764,6 +772,86 @@ void panel_draw(uint32_t *px) {
     }
 }
 
+static void cheat_press(int i) {
+    if (i == C_FILL && s_fight) {
+        __atomic_store_n(&s_fill, 1, __ATOMIC_RELEASE);
+        s_flash = (now_ms() + 400) | 1;
+    } else if (i == C_TIMER && s_timed) s_no_clock = !s_no_clock;
+    else if (i == C_SPEED) {
+        int *v = cheat_by_key("p1_speed");
+        *v = (*v + 1) & 3;
+        __atomic_store_n(&s_dirty, 1, __ATOMIC_RELEASE);
+    } else if (i == C_UNLOCK && !s_unlocked && !ux_unlock_all()) {   /* (for good) */
+        if (!until(s_sure)) { s_sure = (now_ms() + 4000) | 1; return; }
+        s_sure = 0;
+        ux_unlock_toggle(1);
+        __atomic_store_n(&s_dirty, 1, __ATOMIC_RELEASE);
+    }
+}
+
+/* ------------------------------------------------------------------ the Mac's menu: SELECT held, the same cheats in a list */
+static volatile int s_menu, s_menu_at;
+int panel_menu(void) { return s_menu; }
+uint32_t panel_menu_pad(uint32_t b) {   /* the buttons the game gets; a short SELECT reaches it when let go */
+    static uint32_t last, since, tap, until_start, eat;
+    static int held, resume;
+    uint32_t now = now_ms(), hit = b & ~last;
+    last = b;
+    eat &= b;   /* (what closed the menu is not the game's) */
+    if (s_menu) {
+        if (hit & 0x1000u) s_menu_at = (s_menu_at + N_CHEAT - 1) % N_CHEAT;
+        if (hit & 0x4000u) s_menu_at = (s_menu_at + 1) % N_CHEAT;
+        if (hit & 0x5000u) s_sure = 0;
+        int before = ux_unlock_all();
+        if (hit & 0x0840u) cheat_press(s_menu_at);   /* cross, START */
+        int done = before != ux_unlock_all();        /* (the screen is loaded again: out of its way) */
+        if (done || hit & 0x0130u) {                  /* SELECT, triangle, circle */
+            s_menu = 0;
+            s_sure = 0;
+            eat = b;
+            if (resume) until_start = (now + 130) | 1;
+        }
+        return until(until_start) && s_menu ? 0x0800u : 0;
+    }
+    if (hit & 0x0100u) { since = now; held = 1; }
+    if (held && !(b & 0x0100u)) { held = 0; tap = (now + 100) | 1; }
+    if (held && now - since >= 600) {
+        held = 0;
+        pthread_mutex_lock(&s_mx);
+        resume = s_state.fight && !s_state.paused;   /* a fight waits, at the game's own pause */
+        s_menu = s_state.running;
+        s_unlocked = s_state.unlocked;
+        pthread_mutex_unlock(&s_mx);
+        if (resume) until_start = (now + 130) | 1;
+        eat = b;
+    }
+    return (b & ~eat & ~0x0100u) | (until(tap) ? 0x0100u : 0) | (until(until_start) ? 0x0800u : 0);
+}
+void panel_menu_draw(uint32_t *px) {   /* the top left corner, MENU_W x MENU_H */
+    pthread_mutex_lock(&s_mx);
+    int fight = s_state.fight, timed = s_state.timed, unlocked = s_state.unlocked;
+    pthread_mutex_unlock(&s_mx);
+    s_fight = fight;
+    s_timed = timed;
+    s_unlocked = unlocked;
+    const char *name[N_CHEAT];
+    int on[N_CHEAT], live[N_CHEAT];
+    cheat_names(fight, timed, unlocked, name, on, live);
+    if (on[C_UNLOCK] && until(s_sure)) name[C_UNLOCK] = "No undo! Press again";
+    s_px = px;
+    fill(0, 0, MENU_W, MENU_H, C_NIGHT, 255);
+    text_c(0, MENU_W, 34, "HACKS", 1.5f, C_GOLD, C_BLACK);
+    for (int i = 0; i < N_CHEAT; i++) {
+        int y = 108 + i * 92, at = i == s_menu_at;
+        if (at) box(28, y, MENU_W - 56, 80, 24, RGB(255, 178, 44), RGB(242, 112, 10), 255, 0, 0);
+        uint32_t ink = at ? C_WHITE : on[i] ? RGB(255, 190, 60) : RGB(206, 216, 242);
+        if (!live[i]) ink = at ? RGB(250, 214, 170) : RGB(84, 94, 134);
+        sign(k_sign[i], 80, y + 40, 24, ink);
+        text(124, (float)y + 25, name[i], 1.1f, ink, at ? RGB(150, 60, 0) : C_NIGHT);
+    }
+    text_c(28, MENU_W - 56, 496, "X / START: choose      SELECT: close", 0.72f, RGB(150, 162, 206), C_NIGHT);
+}
+
 void panel_touch(int x, int y) {
     for (int i = 0; i < 3; i++)
         if (in(tab_box(i), x, y)) { s_tab = i; return; }
@@ -772,19 +860,6 @@ void panel_touch(int x, int y) {
     if (in(k_pause, x, y)) s_press = (now_ms() + 130) | 1;
     for (int i = 0; i < N_CHEAT; i++) {
         if (!in(cheat_box(i), x, y)) continue;
-        if (i == C_FILL && s_fight) {
-            __atomic_store_n(&s_fill, 1, __ATOMIC_RELEASE);
-            s_flash = (now_ms() + 400) | 1;
-        } else if (i == C_TIMER && s_timed) s_no_clock = !s_no_clock;
-        else if (i == C_SPEED) {
-            int *v = cheat_by_key("p1_speed");
-            *v = (*v + 1) & 3;
-            __atomic_store_n(&s_dirty, 1, __ATOMIC_RELEASE);
-        } else if (i == C_UNLOCK && !s_unlocked && !ux_unlock_all()) {   /* (for good) */
-            if (!until(s_sure)) { s_sure = (now_ms() + 4000) | 1; return; }
-            s_sure = 0;
-            ux_unlock_toggle(1);
-            __atomic_store_n(&s_dirty, 1, __ATOMIC_RELEASE);
-        }
+        cheat_press(i);
     }
 }

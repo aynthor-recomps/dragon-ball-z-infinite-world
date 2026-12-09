@@ -344,10 +344,10 @@ void hle_timer_draw(CPU *restrict c, uint8_t *restrict m) {
  * Char_LoadRecordFromSave 0x2acff0 fills it from a save) and the saves read from the memory cards' two slots at
  * 0x5cb090 + 0x4320 * slot (the file's own layout: the capsules at +0x671, the Zenni at +0xbf4; gp-0x7200 + 4 * slot
  * & 0x7fff is 4 when one is there; the character select's and the shop's checks read these).
- * While on, once a save is loaded (a slot's save the same as the progress's: its 0x24 bytes at +0x30 / +0x80), every
- * capsule is owned and the Zenni at 9,999,999, in both, outside fights, twice a second. The first time, the save's
- * own capsules and Zenni are copied aside (unlock-backup.bin in the data folder); turned off, they are put back from
- * that copy (then the game's own save keeps them, as it kept the unlocks). */
+ * Dragon Mission's points are capsules too (numbers 2000 and up, the table's last part: its header's +0x14): 0x80 on
+ * the map, 0xe0 won, 1 its arrival shown.
+ * While on, outside fights, twice a second: every capsule owned and the Zenni at 9,999,999, in the progress and in the
+ * slots whose save is the progress's (its 0x24 bytes at +0x30 / +0x80). Saving the game keeps them. */
 #define ST_BASE 0x5c0c90u
 #define ST_CAPS 0xc4u
 #define ST_MONEY 0xbcu
@@ -358,42 +358,11 @@ void hle_timer_draw(CPU *restrict c, uint8_t *restrict m) {
 #define SL_MONEY 0xbf4u
 #define SL_ID 0x30u
 #define SL_STATE GPA(0x7200u)
-#define CAP_TAB GPA(0x7bc0u)
 #define N_CAPS 0x580u
+#define CAPS_ALL 1372u   /* the capsules in the USA disc's table */
 #define ZENNI_MAX 9999999u
 
-typedef struct {
-    char magic[4];       /* "IWU1" */
-    uint32_t count;      /* the capsules' count */
-    uint32_t money;
-    uint8_t id[0x24];
-    uint8_t caps[N_CAPS];
-} UnlockBackup;
-
-static int s_unlock_undo;            /* turned off: the copy to be put back (the game thread, at its next step) */
-static int s_backed;                 /* the copy is there (or was found) */
 volatile uint32_t g_ux_unlock_applied;
-
-static void backup_path(char *out, size_t n) {   /* (the tests': a copy of their own) */
-    snprintf(out, n, "%s/unlock-backup%s.bin", plat_data_dir(), settings_tested() ? "-test" : "");
-}
-
-int ux_unlock_backup_there(void) {
-    char p[256];
-    backup_path(p, sizeof p);
-    FILE *f = fopen(p, "rb");
-    if (f) fclose(f);
-    return f != NULL;
-}
-
-static uint32_t caps_count(const uint8_t *m) {
-    uint32_t t = rw(m, CAP_TAB) & (IW_RAM_SIZE - 1u);
-    if (!t || !rw(m, t)) return 0;
-    uint32_t h = rw(m, t + 8u) & (IW_RAM_SIZE - 1u);
-    if (!h) return 0;
-    uint32_t n = rw(m, h + 4u);
-    return n > N_CAPS ? N_CAPS : n;
-}
 
 /* the slots whose save is the one the progress came from (bit per slot) */
 static int own_slots(const uint8_t *m) {
@@ -405,64 +374,19 @@ static int own_slots(const uint8_t *m) {
     return k;
 }
 
-static void unlock_apply(uint8_t *m, uint32_t base, uint32_t caps, uint32_t money, uint32_t n) {
+/* the first of Dragon Mission's capsules, when the game's table is there */
+static uint32_t story_caps(const uint8_t *m) {
+    uint32_t t = rw(m, GPA(0x7bc0u)) & (IW_RAM_SIZE - 1u), h = t && rw(m, t) ? rw(m, t + 8u) & (IW_RAM_SIZE - 1u) : 0;
+    uint32_t i = h ? rw(m, h + 0x14u) & 0xFFFFu : 0;
+    return i ? i : N_CAPS;
+}
+
+static void unlock_apply(uint8_t *m, uint32_t base, uint32_t caps, uint32_t money, uint32_t n, uint32_t story) {
     uint8_t *c = m + base + caps;
-    for (uint32_t i = 1; i < n; i++)
-        if ((c[i] & 0xe0u) != 0xe0u) c[i] = (uint8_t)((c[i] & 0x1fu) | 0xe0u);
+    for (uint32_t i = 1; i < n; i++) c[i] |= i >= story ? 0xe1u : 0xe0u;
     if (rw(m, base + money) != ZENNI_MAX) {
         uint32_t z = ZENNI_MAX;
         memcpy(m + base + money, &z, 4);
-    }
-}
-
-static void unlock_undo(uint8_t *m) {
-    char p[256];
-    backup_path(p, sizeof p);
-    static UnlockBackup b;
-    FILE *f = fopen(p, "rb");
-    int ok = f && fread(&b, sizeof b, 1, f) == 1 && !memcmp(b.magic, "IWU1", 4) && b.count <= N_CAPS;
-    if (f) fclose(f);
-    if (!ok) {
-        rt_log("Unlock All off: no copy of the save from before (%s): what is unlocked stays", p);
-        return;
-    }
-    int sl = own_slots(m);
-    memcpy(m + ST_BASE + ST_CAPS, b.caps, N_CAPS);
-    memcpy(m + ST_BASE + ST_MONEY, &b.money, 4);
-    for (int s = 0; s < 2; s++)
-        if (sl & (1 << s)) {
-            memcpy(m + SL_BASE + SL_SIZE * s + SL_CAPS, b.caps, N_CAPS);
-            memcpy(m + SL_BASE + SL_SIZE * s + SL_MONEY, &b.money, 4);
-        }
-    remove(p);
-    s_backed = 0;
-    rt_log("Unlock All off: the save's own capsules and Zenni (%u) put back (slots %d)", b.money, sl);
-}
-
-static void unlock_backup(const uint8_t *m, uint32_t n) {
-    static int fails;
-    if (s_backed || fails >= 3) return;
-    if (ux_unlock_backup_there()) {
-        s_backed = 1;
-        return;
-    }
-    static UnlockBackup b;
-    memcpy(b.magic, "IWU1", 4);
-    b.count = n;
-    memcpy(&b.money, m + ST_BASE + ST_MONEY, 4);
-    memcpy(b.id, m + ST_BASE + ST_ID, 0x24);
-    memcpy(b.caps, m + ST_BASE + ST_CAPS, N_CAPS);
-    char p[256], t[260];
-    backup_path(p, sizeof p);
-    snprintf(t, sizeof t, "%s.tmp", p);
-    FILE *f = fopen(t, "wb");
-    int ok = f && fwrite(&b, sizeof b, 1, f) == 1;
-    if (f) fclose(f);
-    if (ok && rename(t, p) == 0) {
-        s_backed = 1;
-        rt_log("Unlock All: the save's own capsules and Zenni (%u) copied to %s", b.money, p);
-    } else {
-        rt_log("Unlock All: the copy of the save could not be written (%s)%s", t, ++fails >= 3 ? ": not unlocked" : "");
     }
 }
 
@@ -472,12 +396,12 @@ static void unlock_backup(const uint8_t *m, uint32_t n) {
    Namek destroyed), for reaching a story battle without the story before it (the players' planet scenes). The story
    map's state (gp - 0x7064) gives a started battle point's record by its +0x10 (and +0x14 non-zero for a battle):
    written while its mission menu (task 0x2fbb30) is up. Test builds only (env.txt). */
-static int task_running(const uint8_t *m, uint32_t fn) {
+static uint32_t task_running(const uint8_t *m, uint32_t fn) {   /* where it is, or 0 */
     uint32_t n, v;
     memcpy(&n, m + 0x4acd58u, 4);
     for (int k = 0; k < 256 && n && (n & 0x1FFFFFFu) != 0x4acd70u; k++) {
         memcpy(&v, m + ((n + 0x1cu) & 0x1FFFFFFu), 4);
-        if (v == fn) return 1;
+        if (v == fn) return n & 0x1FFFFFFu;
         memcpy(&n, m + ((n + 0x28u) & 0x1FFFFFFu), 4);
     }
     return 0;
@@ -511,6 +435,81 @@ static void dm_force_step(uint8_t *m) {
 extern int pad_dm_field(void);
 void ux_batch_stats_log(void);
 volatile int g_ux_menu43;   /* (gs_gles.c's present, wide.c's projection) 1 / 2: this step's picture in 4:3 */
+/* After Unlock All the screen is loaded again, so that it shows what is now there. The game has a jump of its own from
+ * any screen to the main menu (0x2ac9f0, which every screen's task calls: the progress's +0x71 set, +0x72 the screen, 5;
+ * 0x2ac780 starts everything afresh). From there it goes on to the screen it was (the progress's first byte), as the
+ * menus do at the end of their fade (0x2ad8f0): gp-0x721c the next screen, gp-0x7214 its parameter, gp-0x7220 faded.
+ * Dragon Mission goes back to its title (CONTINUE).
+ * 5 main menu, 6 duel's fighters, 8 training's, 11 Warrior's Room, 14 Dragon Mission's title, 15 its map, 17 and 18 its
+ * Warrior's Room and shop, 19 Fighter's Road. Not from fights, nor where nothing shows what is locked. */
+static volatile int s_refresh;   /* 1 asked for; 2 the main menu is coming */
+static void ww(uint8_t *m, uint32_t a, uint32_t v) { memcpy(m + a, &v, 4); }
+static void refresh_go(uint8_t *m, uint32_t screen, uint32_t param) {
+    ww(m, GPA(0x721cu), screen);
+    ww(m, GPA(0x7214u), param);
+    ww(m, GPA(0x7220u), 1);
+    rt_log("Unlock All: on to screen %u", screen);
+}
+/* The fighters' wheel need not be loaded again: it takes new fighters in as it turns, for a memory card put in late
+ * (0x2db4d0, 0x2ba770). The task 0x2dc8d0 holds a wheel per player: +0x18 the fighters and +0x2c the costumes to show,
+ * +0x74 the player's record (+0x38 fighters, +0x40 costumes, +0x314 capsules). */
+static int refresh_wheel(uint8_t *m) {
+    uint32_t t = task_running(m, 0x2dc8d0u), w0 = t ? rw(m, t + 0x38u) & 0x1FFFFFFu : 0;
+    if (!w0) return 0;
+    uint64_t all = 0;   /* (fighter 0x2a of 43 is the random one, 0x497570 the capsules' fighters on the wheel) */
+    for (uint32_t i = 0; i < 64; i++) {
+        uint32_t k = m[0x497570u + 2u * i] | (uint32_t)m[0x497571u + 2u * i] << 8;
+        if (k < 64u) all |= 1ull << k;
+    }
+    for (uint32_t p = 0; p < 2; p++) {
+        uint32_t wt = rw(m, w0 + 4u * p) & 0x1FFFFFFu, w = wt ? rw(m, wt + 0x30u) & 0x1FFFFFFu : 0;
+        if (!w) continue;
+        uint64_t have, can;
+        memcpy(&have, m + w + 0x18u, 8);
+        memcpy(&can, m + w + 0x20u, 8);
+        have |= all & can;
+        memcpy(m + w + 0x18u, &have, 8);
+        ww(m, w + 0x2cu, rw(m, w + 0x2cu) | 0xfffffu);
+        uint32_t r = rw(m, w + 0x74u) & 0x1FFFFFFu;
+        if (!r) continue;
+        memcpy(&have, m + r + 0x38u, 8);
+        have |= (1ull << 57) - 1;
+        memcpy(m + r + 0x38u, &have, 8);
+        ww(m, r + 0x40u, rw(m, r + 0x40u) | 0xfffffu);
+        for (uint32_t i = 1; i < CAPS_ALL; i++) m[r + 0x314u + i] |= 0xe0u;
+    }
+    rt_log("Unlock All: the fighters' wheel filled");
+    return 1;
+}
+static void refresh_step(uint8_t *m, int fight) {
+    static uint32_t screen, param, wait, total;
+    if (!s_refresh) return;
+    uint32_t now = m[ST_BASE], idle = rw(m, GPA(0x721cu)) == 0xFFFFFFFFu;
+    if (s_refresh == 1) {
+        if (fight || !(0xe8960u >> now & 1u)) { s_refresh = 0; return; }   /* (the screens above, but 14) */
+        if (!idle || !g_ux_unlock_applied) return;
+        if (refresh_wheel(m)) { s_refresh = 0; return; }
+        screen = now;
+        param = rw(m, GPA(0x7214u));
+        m[ST_BASE + 0x71u] = 1;
+        m[ST_BASE + 0x72u] = 5;
+        rt_log("Unlock All: screen %u loaded again", screen);
+        s_refresh = 2;
+        wait = total = 0;
+        return;
+    }
+    if (++total > 1800u) { s_refresh = 0; return; }   /* (something else happened: it is left there) */
+    if (s_refresh == 2) {
+        if (m[ST_BASE + 0x71u]) return;
+        if (screen == 5u) { s_refresh = 0; return; }
+        if (now != 5u || !idle || !task_running(m, 0x2c5800u)) { wait = 0; return; }
+        if (++wait < 20u) return;
+        int map = screen == 15u || screen == 17u || screen == 18u;
+        refresh_go(m, map ? 14u : screen, param);
+        s_refresh = 0;
+    }
+}
+
 void ux_step(uint8_t *m, int fight) {
     static uint32_t n_step;
     n_step++;
@@ -534,38 +533,31 @@ void ux_step(uint8_t *m, int fight) {
                n_step, fight, g_ux_menu43, g_ux_proj43, g_ux_proj169, g_ux_borders, g_ux_hud_batches, g_ux_hud_wide);
         ux_batch_stats_log();
     }
-    if (s_unlock_undo) {
-        s_unlock_undo = 0;
-        unlock_undo(m);
-    }
+    refresh_step(m, fight);
     if (!s_unlock || fight || (n_step & 31u)) return;
-    uint32_t n = caps_count(m);
-    int sl = n ? own_slots(m) : 0;
-    if (!sl) return;
-    unlock_backup(m, n);
-    if (!s_backed) return;   /* (no copy, no unlock: it could not be undone) */
-    unlock_apply(m, ST_BASE, ST_CAPS, ST_MONEY, n);
+    uint32_t n = CAPS_ALL;   /* (not read from the game's table: it is there only in some menus) */
+    int sl = own_slots(m);   /* (the memory card's copy is read only in some menus) */
+    uint32_t story = story_caps(m);
+    unlock_apply(m, ST_BASE, ST_CAPS, ST_MONEY, n, story);
     for (int s = 0; s < 2; s++)
-        if (sl & (1 << s)) unlock_apply(m, SL_BASE + SL_SIZE * s, SL_CAPS, SL_MONEY, n);
+        if (sl & (1 << s)) unlock_apply(m, SL_BASE + SL_SIZE * s, SL_CAPS, SL_MONEY, n, story);
     if (!g_ux_unlock_applied++)
-        rt_log("Unlock All: every capsule (%u) owned, %u Zenni (the progress and memory card slots %d)", n, ZENNI_MAX, sl);
+        rt_log("Unlock All: every capsule (%u) owned, %u Zenni (the progress and memory card slots %d; the story from %u)", n, ZENNI_MAX, sl, story);
 }
 
 /* (thor/panel.c) the save loaded already has everything */
 int ux_unlocked(const uint8_t *m) {
-    uint32_t n = caps_count(m);
-    if (!n) return 0;
-    for (uint32_t i = 1; i < n; i++)
+    for (uint32_t i = 1; i < CAPS_ALL; i++)
         if ((m[ST_BASE + ST_CAPS + i] & 0xe0u) != 0xe0u) return 0;
     return 1;
 }
 
-/* the settings screen's switch: off puts the copy back at the game's next step */
+/* (thor/panel.c) its button: there is no way back for a save made after it */
 void ux_unlock_toggle(int on) {
     settings_load();
-    if (s_unlock && !on) s_unlock_undo = 1;
     s_unlock = on != 0;
     g_ux_unlock_applied = 0;
+    if (on) s_refresh = 1;
 }
 
 /* ------------------------------------------------------------------ the game's own Options

@@ -65,7 +65,21 @@ A gamepad works like a PS2 controller. On the keyboard:
 | D-pad | Arrows | Left stick | W A S D |
 | △ ○ ✕ □ | I L K J | L1 / R1 | Q / E |
 | START | Return | L2 / R2 | U / O |
-| SELECT | Backspace | Full screen | F |
+| SELECT | Backspace (hold: hacks) | Full screen | F |
+
+## 💯 The full game, 100%
+
+**Unlock all** frees everything at once: fighters, skills, stages, costumes, Fighter's Road, the whole story (30/30) and 9,999,999 Zenni.
+
+| Where | How |
+|:--|:--|
+| **AYN Thor** | On the bottom screen, **Home**: tap **Unlock all** twice |
+| **macOS** | Hold **SELECT** (Backspace on the keyboard), choose **Unlock all** and press ✕ (K) twice |
+
+The screen refreshes by itself. In the story it goes back to the title: choose **Continue**, as **New Story** starts over. In a fight, it happens when the fight ends.
+
+> [!WARNING]
+> There is no undo. Save the game (Options → Save/Load) to keep it.
 
 ## 🙏 Credits and license
 

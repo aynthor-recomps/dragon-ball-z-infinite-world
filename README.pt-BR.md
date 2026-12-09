@@ -56,6 +56,20 @@ No Thor: veja as [notas do Android](docs/ANDROID.md) (em inglês).
 
 Os controles estão no [README em inglês](README.md).
 
+## 💯 Jogo completo, 100%
+
+**Unlock all** libera tudo de uma vez: personagens, habilidades, cenários, roupas, o Fighter's Road, a história inteira (30/30) e 9.999.999 de Zenni.
+
+| Onde | Como |
+|:--|:--|
+| **AYN Thor** | Na tela de baixo, em **Home**: toque duas vezes em **Unlock all** |
+| **macOS** | Segure **SELECT** (Backspace no teclado), escolha **Unlock all** e aperte ✕ (K) duas vezes |
+
+A tela se atualiza sozinha. Na história, ela volta para o título: escolha **Continue**, pois **New Story** recomeça do zero. Durante uma luta, vale quando ela acabar.
+
+> [!WARNING]
+> Não dá para desfazer. Salve o jogo (Options → Save/Load) para guardar.
+
 ## 🙏 Créditos e licença
 
 Baseado no **[port de PS Vita](https://github.com/arielxflores/DBZ-Infinite-World-Vita) de [arielxflores](https://github.com/arielxflores)**. Licença [AGPL-3.0](LICENSE): quem receber o app também precisa receber o código.

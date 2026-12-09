@@ -28,6 +28,7 @@ static int s_gui;
 /* ------------------------------------------------------------------ the top screen */
 static EGLDisplay s_dpy;
 static EGLSurface s_surf;
+static EGLContext s_ctx, s_menu_ctx;   /* the game's; the menu's, so that neither upsets the other */
 int plat_gl_init(void) {
     const EGLint da[] = {EGL_PLATFORM_ANGLE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE, EGL_NONE};
     PFNEGLGETPLATFORMDISPLAYEXTPROC gpd = (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
@@ -41,7 +42,8 @@ int plat_gl_init(void) {
     if (!eglChooseConfig(s_dpy, ca, &cfg, 1, &n) || !n) return -1;
     s_surf = eglCreateWindowSurface(s_dpy, cfg, (EGLNativeWindowType)s_layer, NULL);
     const EGLint cta[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
-    EGLContext ctx = eglCreateContext(s_dpy, cfg, EGL_NO_CONTEXT, cta);
+    EGLContext ctx = s_ctx = eglCreateContext(s_dpy, cfg, EGL_NO_CONTEXT, cta);
+    s_menu_ctx = eglCreateContext(s_dpy, cfg, EGL_NO_CONTEXT, cta);
     if (s_surf == EGL_NO_SURFACE || ctx == EGL_NO_CONTEXT || !eglMakeCurrent(s_dpy, s_surf, s_surf, ctx)) {
         rt_log("GPU: EGL error %x", eglGetError());
         return -1;
@@ -58,8 +60,55 @@ void *plat_gl_proc(const char *name) { return (void *)eglGetProcAddress(name); }
 static const char *s_shot;   /* --shots DIR: a picture of both screens every few seconds */
 static volatile int s_shot_top, s_shot_n;
 static volatile uint32_t s_presents;
+static pthread_mutex_t s_menu_mx = PTHREAD_MUTEX_INITIALIZER;
+static uint32_t s_menu_px[MENU_W * MENU_H];   /* drawn by the main thread */
+static volatile int s_menu_ready;
+static GLuint shader(GLuint p, GLenum kind, const char *src) {
+    GLuint s = glCreateShader(kind);
+    glShaderSource(s, 1, &src, NULL);
+    glCompileShader(s);
+    glAttachShader(p, s);
+    return s;
+}
+static void menu_present(int w, int h) {   /* the menu of cheats over the game's picture */
+    static GLuint prog, tex;
+    if (!eglMakeCurrent(s_dpy, s_surf, s_surf, s_menu_ctx)) return;
+    if (!prog) {
+        prog = glCreateProgram();
+        shader(prog, GL_VERTEX_SHADER, "attribute vec2 p; varying vec2 t; uniform vec2 k; void main() { t = vec2(p.x, 1.0 - p.y); gl_Position = vec4((p * 2.0 - 1.0) * k, 0.0, 1.0); }");
+        shader(prog, GL_FRAGMENT_SHADER,   /* round corners */
+               "precision highp float; varying vec2 t; uniform sampler2D s; uniform vec2 n; uniform float dim; void main() { vec2 q = abs(t - 0.5) * n - n * 0.5 + 36.0;"
+               " float d = length(max(q, 0.0)) - 36.0; gl_FragColor = dim > 0.0 ? vec4(0.0, 0.0, 0.0, dim) : vec4(texture2D(s, t).rgb, clamp(0.5 - d, 0.0, 1.0) * 0.96); }");
+        glBindAttribLocation(prog, 0, "p");
+        glLinkProgram(prog);
+        glGenTextures(1, &tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    static const float quad[] = {0, 0, 1, 0, 0, 1, 1, 1};
+    glUseProgram(prog);
+    glViewport(0, 0, w, h);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, quad);
+    glUniform2f(glGetUniformLocation(prog, "k"), 1, 1);
+    glUniform1f(glGetUniformLocation(prog, "dim"), 0.45f);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    pthread_mutex_lock(&s_menu_mx);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, MENU_W, MENU_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, s_menu_px);
+    pthread_mutex_unlock(&s_menu_mx);
+    glUniform1f(glGetUniformLocation(prog, "dim"), 0);
+    glUniform2f(glGetUniformLocation(prog, "n"), MENU_W, MENU_H);
+    glUniform2f(glGetUniformLocation(prog, "k"), (float)MENU_W * 1.3f / (float)w, (float)MENU_H * 1.3f / (float)h);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
 void plat_gl_present(int w, int h) {
     s_presents++;
+    int menu = s_menu_ready;
+    if (menu) menu_present(w, h);
     if (s_shot_top) {
         SDL_Surface *s = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_ABGR8888);
         if (s) {
@@ -74,6 +123,7 @@ void plat_gl_present(int w, int h) {
         s_shot_top = 0;
     }
     eglSwapBuffers(s_dpy, s_surf);
+    if (menu) eglMakeCurrent(s_dpy, s_surf, s_surf, s_ctx);
 }
 
 /* ------------------------------------------------------------------ sound */
@@ -107,8 +157,8 @@ static SDL_Gamepad *s_pad;
 static volatile uint32_t s_buttons;
 static volatile uint32_t s_sticks = 0x80808080u;   /* right x, right y, left x, left y */
 uint32_t pad_script_buttons(void);
-uint32_t plat_pad_buttons(void) { return s_buttons | panel_buttons() | pad_script_buttons(); }
-void plat_pad_sticks(uint8_t out[4]) { uint32_t v = s_sticks; memcpy(out, &v, 4); }
+uint32_t plat_pad_buttons(void) { return panel_menu_pad(s_buttons | pad_script_buttons()) | panel_buttons(); }
+void plat_pad_sticks(uint8_t out[4]) { uint32_t v = panel_menu() ? 0x80808080u : s_sticks; memcpy(out, &v, 4); }
 
 static uint8_t axis(SDL_GamepadAxis a) {
     int v = SDL_GetGamepadAxis(s_pad, a) / 256 + 128;
@@ -283,6 +333,17 @@ int main(int argc, char **argv) {
             s_shot_top = 1;
             snprintf(name, sizeof name, "bottom-%03d", s_shot_n);
             if (thor) save_panel(sf, s_shot, name);
+        }
+        static Uint64 last_menu;
+        if (!panel_menu()) s_menu_ready = 0;
+        else if (now - last_menu >= 33 || !s_menu_ready) {
+            static uint32_t px[PANEL_W * PANEL_H];
+            last_menu = now;
+            panel_menu_draw(px);
+            pthread_mutex_lock(&s_menu_mx);
+            for (int y = 0; y < MENU_H; y++) memcpy(s_menu_px + y * MENU_W, px + y * PANEL_W, MENU_W * 4);
+            pthread_mutex_unlock(&s_menu_mx);
+            s_menu_ready = 1;
         }
         if (thor && now - last >= 15) {   /* the bottom screen at 60 fps */
             last = now;
