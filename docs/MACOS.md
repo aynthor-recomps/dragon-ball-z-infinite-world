@@ -2,6 +2,18 @@
 
 # macOS notes
 
+## Build
+
+```bash
+brew install cmake ninja sdl3
+```
+
+Add ANGLE (below), then give your disc. `--thor` after it also shows the Thor's bottom screen.
+
+```bash
+./build-mac.sh /path/to/your.iso
+```
+
 ## Graphics library (ANGLE)
 
 The game draws with OpenGL ES, as Android does. On a Mac that comes from [ANGLE](https://github.com/google/angle), which is not in this repository. Put an Apple silicon build with Metal here:

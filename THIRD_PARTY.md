@@ -24,3 +24,14 @@ game's executable and not kept here.
 |---|---|---|
 | [SDL3](https://www.libsdl.org/) | Windows, sound and controls | zlib |
 | [ANGLE](https://github.com/google/angle) | OpenGL ES on Metal (not in this repository) | BSD-3-Clause |
+
+## In the converter's downloads
+
+| What | License |
+|:--|:--|
+| [zig](https://ziglang.org) (the compiler, with LLVM and clang) | MIT; LLVM: Apache-2.0 with exceptions |
+| [Python](https://www.python.org) and [PyInstaller](https://pyinstaller.org) | PSF; GPL with an exception for the apps it makes |
+| [SDL](https://libsdl.org) | zlib |
+| [ANGLE](https://github.com/google/angle) | BSD-3-Clause |
+| Android NDK's link-time files | Apache-2.0 |
+| d3dcompiler_47.dll (Windows) | Microsoft, redistributable |

@@ -11,14 +11,14 @@ export ANDROID_HOME=/path/to/sdk JAVA_HOME=/path/to/jdk
 ./build-android.sh /path/to/your.iso
 ```
 
-The app is `build/android/infinite-world.apk`.
+The app is `build/android-GAME/GAME.apk`. The [converter](CONVERTER.md) does the same without these tools.
 
 ## Install and play
 
-1. Copy the `.apk` and your own **USA** `.iso` to the Thor, and install the `.apk`.
+1. Copy the `.apk` and your own `.iso` to the Thor, and install the `.apk`.
 2. Open the app and choose the `.iso`. It remembers it.
 
-Saves, settings and the log are in `Android/data/io.github.aynthor_recomps.infiniteworld/files`. Removing the app removes them.
+Saves, settings and the log are in `Android/data/io.github.aynthor_recomps.infiniteworld/files` (or `.budokai4`). Removing the app removes them.
 
 ## Virtual Thor
 

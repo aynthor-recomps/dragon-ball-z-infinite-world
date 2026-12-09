@@ -1,31 +1,78 @@
 <div align="center">
 
-# Dragon Ball Z: Infinite World
+# Dragon Ball Z: Infinite World and Budokai 4
 
-**A native port for the two screens of the AYN Thor, made on macOS first.**
+**Native ports for macOS, Windows and the two screens of the AYN Thor. No emulator.**
 
 **English** · [Português](README.pt-BR.md)
 
 </div>
 
-> [!IMPORTANT]
-> **In development.** Fights run on macOS and on a virtual AYN Thor, with your own disc. Next: a real Thor.
+## ⬇️ Play
 
-## 🎯 Goal
+You need your own disc image (`.iso`) of one of these. The converter tells them apart by itself:
 
-A working game on **macOS first**, then the same game on **Android, made for the two screens of the AYN Thor**. No emulator.
+| Game | Version | Icon |
+|:--|:--|:--:|
+| **Infinite World** | USA (SLUS-21842) | <img src="converter/icons/infinite-world-256.png" width="48"> |
+| **Budokai 4** | The fan-made mod (tested: 0.5.8.5) | <img src="converter/icons/budokai4-256.png" width="48"> |
 
-| Step | Status |
+### 1. Download the converter
+
+| Your device | Download |
 |:--|:--|
-| 1. Build the port on macOS (Apple silicon) | 🟢 Done |
-| 2. The bottom screen, with the game's own art | 🟢 Done; tested on macOS |
-| 3. Play on macOS | 🟡 Fights work; gamepad and the other modes still to be tested |
-| 4. Android app, tested on a virtual Thor | 🟢 Done |
-| 5. Play on a real AYN Thor | ⚪ Next |
+| Mac (Apple silicon, macOS 13 or later) | [DBZ-Converter-macOS.zip](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-macOS.zip) |
+| Windows 10 or 11 (64-bit) | [DBZ-Converter-Windows.zip](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-Windows.zip) |
+| AYN Thor or another Android | [DBZ-Converter-Android.apk](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-Android.apk) |
+
+### 2. Convert on a Mac or PC
+
+1. Unzip the download and open **DBZ Converter**.
+2. Click **Choose the game** and pick your `.iso`.
+3. Click **Convert**.
+4. Choose where to play:
+   - **Install on this Mac / PC**: when it ends, click **Play**.
+   - **Make an .apk for the AYN Thor**: copy the `.apk` and the `.iso` to the Thor, install the `.apk`, open it and choose the `.iso`.
+
+It takes a few minutes. The games install side by side, each with its own saves.
+
+<details>
+<summary>My computer blocks the converter</summary>
+
+It is not signed with a paid certificate, so the first time:
+
+- **Mac**: try to open it, then go to System Settings → Privacy & Security → **Open Anyway**. If it asks to use your files or drive, allow it.
+- **Windows**: click **More info** → **Run anyway**.
+
+</details>
+
+### 2. Or convert right on Android
+
+1. Install **DBZ-Converter-Android.apk** and open it.
+2. Choose your `.iso` and tap **Convert and install**. Let it install apps when Android asks.
+3. Keep it open until it ends, then tap **Play** and choose the same `.iso`.
+
+You can remove the converter afterwards, but keep the `.iso`: the game reads it.
+
+> [!WARNING]
+> The converted game holds code from your disc: **keep it to yourself**. The converter has none.
+
+### Other Android devices
+
+Any 64-bit ARM device with Android 9 or later should run it, but **a controller is required** (no touch buttons). With one screen, only the bottom panel is missing.
+
+## 🚦 What was tested
+
+| Where | Infinite World | Budokai 4 |
+|:--|:--|:--|
+| Mac (M4) | 🟢 Fights | 🟢 Fights |
+| Windows | ⚪ Not yet | 🟡 Fights, through Wine; not on a real PC yet |
+| Virtual AYN Thor | 🟢 Fights | 🟡 Opens; fights not tested yet |
+| Real AYN Thor or phone | ⚪ Not yet | ⚪ Not yet |
 
 ## 📱 The bottom screen
 
-Only the Thor uses it: on a Mac the game is one window. Its pictures come from your own disc.
+Only the Thor uses it: on a Mac or PC the game is one window. Its pictures come from your own disc.
 
 | Button | What it shows |
 |:--|:--|
@@ -34,27 +81,6 @@ Only the Thor uses it: on a Mac the game is one window. Its pictures come from y
 | **Combos** | Player 1's combos, button by button |
 
 The game's own lists show the same □ △ ○ ✕ buttons instead of letters.
-
-## ▶️ Try it on a Mac
-
-1. Install the tools: `brew install cmake ninja sdl3`
-2. Add the graphics library: see [macOS notes](docs/MACOS.md).
-3. Put your own **USA** disc image (SLUS-21842) in the [disc](disc) folder.
-4. Build and play:
-
-```bash
-./build-mac.sh
-```
-
-Press **F** for full screen. To see the Thor's bottom screen too, add `--thor` after the disc:
-
-```bash
-./build-mac.sh disc/game.iso --thor
-```
-
-## 📲 On the Thor
-
-See [Android notes](docs/ANDROID.md).
 
 ## 🎮 Controls
 
@@ -74,12 +100,16 @@ A gamepad works like a PS2 controller. On the keyboard:
 | Where | How |
 |:--|:--|
 | **AYN Thor** | On the bottom screen, **Home**: tap **Unlock all** twice |
-| **macOS** | Hold **SELECT** (Backspace on the keyboard), choose **Unlock all** and press ✕ (K) twice |
+| **Mac or PC** | Hold **SELECT** (Backspace on the keyboard), choose **Unlock all** and press ✕ (K) twice |
 
 The screen refreshes by itself. In the story it goes back to the title: choose **Continue**, as **New Story** starts over. In a fight, it happens when the fight ends.
 
 > [!WARNING]
 > There is no undo. Save the game (Options → Save/Load) to keep it.
+
+## 🛠️ Build it yourself
+
+See the [macOS](docs/MACOS.md), [Android](docs/ANDROID.md) and [converter](docs/CONVERTER.md) notes.
 
 ## 🙏 Credits and license
 
@@ -92,4 +122,4 @@ This is a fork of the **[PS Vita port](https://github.com/arielxflores/DBZ-Infin
 
 License: [AGPL-3.0](LICENSE), like the original. Whoever receives the app must also get its source code.
 
-Dragon Ball Z: Infinite World belongs to its owners. **No game files are included**, and this project is not affiliated with them or with AYN.
+Dragon Ball Z: Infinite World belongs to its owners, and Budokai 4 to its fan team too. **No game files are included**, and this project is not affiliated with them or with AYN.

@@ -1,31 +1,78 @@
 <div align="center">
 
-# Dragon Ball Z: Infinite World
+# Dragon Ball Z: Infinite World e Budokai 4
 
-**Versão nativa para as duas telas do AYN Thor, feita primeiro no macOS.**
+**Versões nativas para macOS, Windows e as duas telas do AYN Thor. Sem emulador.**
 
 [English](README.md) · **Português**
 
 </div>
 
-> [!IMPORTANT]
-> **Em desenvolvimento.** As lutas rodam no macOS e em um AYN Thor virtual, com o seu próprio disco. Falta o Thor de verdade.
+## ⬇️ Jogar
 
-## 🎯 Objetivo
+Você precisa da sua própria cópia (`.iso`) de um destes. O conversor descobre sozinho qual é:
 
-Ter o jogo funcionando **primeiro no macOS** e depois no **Android, feito para as duas telas do AYN Thor**. Sem emulador.
+| Jogo | Versão | Ícone |
+|:--|:--|:--:|
+| **Infinite World** | Americana (SLUS-21842) | <img src="converter/icons/infinite-world-256.png" width="48"> |
+| **Budokai 4** | O mod feito por fãs (testado: 0.5.8.5) | <img src="converter/icons/budokai4-256.png" width="48"> |
 
-| Etapa | Situação |
+### 1. Baixe o conversor
+
+| Seu aparelho | Baixar |
 |:--|:--|
-| 1. Compilar no macOS (Apple Silicon) | 🟢 Pronto |
-| 2. Tela de baixo, com a arte do próprio jogo | 🟢 Pronto; testado no macOS |
-| 3. Jogar no macOS | 🟡 As lutas funcionam; falta testar controle e os outros modos |
-| 4. App de Android, testado em um Thor virtual | 🟢 Pronto |
-| 5. Jogar em um AYN Thor de verdade | ⚪ Próxima |
+| Mac (Apple Silicon, macOS 13 ou mais novo) | [DBZ-Converter-macOS.zip](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-macOS.zip) |
+| Windows 10 ou 11 (64 bits) | [DBZ-Converter-Windows.zip](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-Windows.zip) |
+| AYN Thor ou outro Android | [DBZ-Converter-Android.apk](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-Android.apk) |
+
+### 2. Converter no Mac ou no PC
+
+1. Descompacte o arquivo e abra o **DBZ Converter**.
+2. Clique em **Choose the game** e escolha a sua `.iso`.
+3. Clique em **Convert**.
+4. Escolha onde vai jogar:
+   - **Install on this Mac / PC**: quando terminar, clique em **Play**.
+   - **Make an .apk for the AYN Thor**: copie o `.apk` e a `.iso` para o Thor, instale o `.apk`, abra e escolha a `.iso`.
+
+Leva alguns minutos. Os dois jogos ficam instalados lado a lado, cada um com os seus saves.
+
+<details>
+<summary>O computador bloqueou o conversor</summary>
+
+Ele não tem uma assinatura paga, então, na primeira vez:
+
+- **Mac**: tente abrir e depois vá em Ajustes do Sistema → Privacidade e Segurança → **Abrir Mesmo Assim**. Se ele pedir acesso aos arquivos ou ao disco, permita.
+- **Windows**: clique em **Mais informações** → **Executar assim mesmo**.
+
+</details>
+
+### 2. Ou converter direto no Android
+
+1. Instale o **DBZ-Converter-Android.apk** e abra.
+2. Escolha a sua `.iso` e toque em **Convert and install**. Permita a instalação quando o Android pedir.
+3. Deixe aberto até terminar, toque em **Play** e escolha a mesma `.iso`.
+
+Depois pode apagar o conversor, mas guarde a `.iso`: o jogo lê dela.
+
+> [!WARNING]
+> O jogo convertido tem código do seu disco: **não compartilhe**. O conversor não tem nada do jogo.
+
+### Outros aparelhos Android
+
+Deve rodar em qualquer aparelho ARM de 64 bits com Android 9 ou mais novo, mas **precisa de controle** (não há botões na tela). Com uma tela só, falta apenas o painel de baixo.
+
+## 🚦 O que já foi testado
+
+| Onde | Infinite World | Budokai 4 |
+|:--|:--|:--|
+| Mac (M4) | 🟢 Lutas | 🟢 Lutas |
+| Windows | ⚪ Ainda não | 🟡 Lutas, pelo Wine; falta um PC de verdade |
+| AYN Thor virtual | 🟢 Lutas | 🟡 Abre; lutas ainda não testadas |
+| AYN Thor ou celular de verdade | ⚪ Ainda não | ⚪ Ainda não |
 
 ## 📱 A tela de baixo
 
-Só o Thor usa: no Mac o jogo é uma janela só. As imagens vêm do seu próprio disco.
+Só o Thor usa: no Mac e no PC o jogo é uma janela só. As imagens vêm do seu próprio disco.
 
 | Botão | O que mostra |
 |:--|:--|
@@ -35,26 +82,7 @@ Só o Thor usa: no Mac o jogo é uma janela só. As imagens vêm do seu próprio
 
 As listas do próprio jogo mostram os mesmos botões □ △ ○ ✕ no lugar das letras.
 
-## ▶️ Testar no Mac
-
-1. Instale as ferramentas: `brew install cmake ninja sdl3`
-2. Adicione a biblioteca gráfica: veja as [notas do macOS](docs/MACOS.md) (em inglês).
-3. Coloque a sua cópia **americana** do jogo (SLUS-21842), em `.iso`, na pasta [disc](disc).
-4. Compile e jogue:
-
-```bash
-./build-mac.sh
-```
-
-**F** deixa em tela cheia. Para ver também a tela de baixo do Thor, coloque `--thor` depois do disco:
-
-```bash
-./build-mac.sh disc/game.iso --thor
-```
-
-No Thor: veja as [notas do Android](docs/ANDROID.md) (em inglês).
-
-Os controles estão no [README em inglês](README.md).
+Os controles estão no [README em inglês](README.md#-controls).
 
 ## 💯 Jogo completo, 100%
 
@@ -63,7 +91,7 @@ Os controles estão no [README em inglês](README.md).
 | Onde | Como |
 |:--|:--|
 | **AYN Thor** | Na tela de baixo, em **Home**: toque duas vezes em **Unlock all** |
-| **macOS** | Segure **SELECT** (Backspace no teclado), escolha **Unlock all** e aperte ✕ (K) duas vezes |
+| **Mac ou PC** | Segure **SELECT** (Backspace no teclado), escolha **Unlock all** e aperte ✕ (K) duas vezes |
 
 A tela se atualiza sozinha. Na história, ela volta para o título: escolha **Continue**, pois **New Story** recomeça do zero. Durante uma luta, vale quando ela acabar.
 
