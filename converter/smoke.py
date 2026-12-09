@@ -22,3 +22,10 @@ except core.Problem:
     with open(core.home('error.txt'), encoding='utf-8') as f:
         sys.exit(f.read()[-6000:])
 print('built', os.path.getsize(out), 'bytes')
+if core.WIN and sys.argv[2] == 'win':      # the installation: the program, its libraries and the shortcuts
+    exe = core._win_app(game, core.GAMES[game], out)
+    link = subprocess.run(['powershell', '-NoProfile', '-Command', "Test-Path ([IO.Path]::Combine([Environment]::GetFolderPath('Programs'), 'Dragon Ball Z Infinite World.lnk'))"],
+                          stdout=subprocess.PIPE, text=True).stdout.strip()
+    print(exe, sorted(os.listdir(os.path.dirname(exe))), 'shortcut:', link)
+    if link != 'True':
+        sys.exit('no shortcut')

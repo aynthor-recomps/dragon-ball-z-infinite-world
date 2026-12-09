@@ -68,6 +68,11 @@ jobs:
           python converter/smoke.py kit android
       - name: The app
         run: pyinstaller --noconfirm --distpath dist --workpath build/pyi converter/converter.spec
+      - name: Does the packed app start?      # (a file that is no disc: it must say so)
+        run: |
+          [ ${{ matrix.target }} = mac ] && app="dist/DBZ Converter.app/Contents/MacOS/DBZ Converter" || app="dist/DBZ Converter/tool.exe"
+          IW_KIT="$PWD/kit" "$app" convert README.md android | tee out.txt || true
+          grep -q 'not a disc image' out.txt
       - name: Pack (macOS)
         if: matrix.target == 'mac'
         run: |
