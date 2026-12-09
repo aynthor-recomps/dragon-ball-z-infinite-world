@@ -812,6 +812,10 @@ static int texture_slot(uint64_t t0, uint64_t texa) {
         s->patched = tex_patch_decoded(o->pixels, tw, th);
     }
 #ifdef IW_THOR
+    if (bits == 8 && tw == 512 && th == 256 && Gs_TextureUploadHash(t0) == 0xf7e0957ebd7f8bddull) {
+        /* (Budokai 4's title: a picture the mod emptied, its colour left to whatever palette was there before) */
+        memset(o->pixels, 0, (size_t)tw * th * 4);
+    }
     if (bits == 4) {   /* (thor/buttons.c: the game's command list's buttons as the PS2's) */
         extern int buttons_texture(uint64_t hash, uint32_t **pixels, uint32_t tw, uint32_t th, uint32_t pw, uint32_t ph, int relief);
         uint32_t k = (uint32_t)buttons_texture(Gs_TextureUploadHash(t0), &o->pixels, tw, th, s->pw, s->ph, s->relief);

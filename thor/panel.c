@@ -182,7 +182,7 @@ void panel_step(uint8_t *m, int fight) {
     if (fight != was_fight) count = 0;
     was_fight = fight;
     for (int i = 0; i < 2; i++) {
-        s.p[i].id = m[0x5d7f84u + 2u * (uint32_t)i] | m[0x5d7f85u + 2u * (uint32_t)i] << 8;   /* who they are */
+        s.p[i].id = m[0x5d7f84u + 2u * (uint32_t)i];   /* who they are (Budokai 4 uses the next byte for something else) */
         if (again) moves(m, battle, i, &s.p[i]);
     }
     panel_set(&s);

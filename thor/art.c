@@ -43,8 +43,9 @@ int art_open(const char *iso) {
     s_fd = thor_open(iso);
     if (s_fd < 0) return -1;
     if (rd(pv, 2048, 16 * 2048) && lookup(u32(pv + 158), u32(pv + 166), "USR", &ul, &un)) {
-        static const char *const nm[2] = {"DATA_CMN.AFS", "DATA_USA.AFS"};
-        for (int i = 0; i < 2; i++) s_afs[i] = lookup(ul, un, nm[i], &l, &n) ? (uint64_t)l * 2048 : 0;
+        static const char *const nm[3] = {"DATA_CMN.AFS", "DATA_USA.AFS", "DATA_ENG.AFS"};   /* (ENG: the European game's) */
+        for (int i = 0; i < 3; i++)
+            if (lookup(ul, un, nm[i], &l, &n)) s_afs[i > 0] = (uint64_t)l * 2048;
         if (s_afs[0] && s_afs[1]) return 0;
     }
     close(s_fd);
@@ -63,6 +64,72 @@ static Img *img(int w, int h) {
 }
 void art_free(Img *i) { if (i) { free(i->px); free(i); } }
 
+/* A mod's picture whose maker left its 256 colours out of the order the PS2 keeps them in (Budokai 4's title): px, shown
+ * with the colours pal, is put right when that makes it clearly smoother, and its grain (colours mixed by dots) is
+ * smoothed, edges kept. Such pictures also say 255 for solid, where the PS2 says 128: the callers look at that first. */
+int art_restore(uint32_t *px, const uint32_t pal[256], int w, int h) {
+    static const int R = 3;
+    uint32_t key[1024];
+    int16_t to[1024];
+    memset(to, -1, sizeof to);
+    for (int i = 0; i < 256; i++) {
+        uint32_t k = (pal[i] * 2654435761u) >> 22;
+        while (to[k] >= 0 && key[k] != pal[i]) k = (k + 1) & 1023;
+        if (to[k] < 0) { key[k] = pal[i]; to[k] = (int16_t)((i & ~0x18) | (i & 8) << 1 | (i & 16) >> 1); }
+    }
+    size_t n = (size_t)w * (size_t)h;
+    uint32_t *o = malloc(n * 4);
+    float *g = malloc(n * 3 * sizeof *g);
+    uint64_t was = 0, now = 0;
+    if (!o || !g) { free(o); free(g); return 0; }
+    for (size_t i = 0; i < n; i++) {
+        uint32_t k = (px[i] * 2654435761u) >> 22;
+        while (to[k] >= 0 && key[k] != px[i]) k = (k + 1) & 1023;
+        o[i] = to[k] < 0 ? px[i] : pal[to[k]];
+        if (i % (size_t)w)
+            for (int c = 0; c < 24; c += 8) {
+                was += (uint64_t)abs((int)(px[i] >> c & 255) - (int)(px[i - 1] >> c & 255));
+                now += (uint64_t)abs((int)(o[i] >> c & 255) - (int)(o[i - 1] >> c & 255));
+            }
+    }
+    if (now * 4 >= was * 3) { free(o); free(g); return 0; }
+    for (int y = 0; y < h; y++)   /* the picture blurred a little: which neighbours are of the same thing */
+        for (int x = 0; x < w; x++)
+            for (int c = 0; c < 3; c++) {
+                static const float f[5] = {0.061f, 0.242f, 0.394f, 0.242f, 0.061f};
+                float v = 0;
+                for (int j = -2; j <= 2; j++)
+                    for (int i = -2; i <= 2; i++) {
+                        int yy = y + j < 0 ? 0 : y + j >= h ? h - 1 : y + j, xx = x + i < 0 ? 0 : x + i >= w ? w - 1 : x + i;
+                        v += f[j + 2] * f[i + 2] * (float)(o[yy * w + xx] >> (8 * c) & 255);
+                    }
+                g[((size_t)y * (size_t)w + (size_t)x) * 3 + (size_t)c] = v;
+            }
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            const float *a = g + ((size_t)y * (size_t)w + (size_t)x) * 3;
+            float sum[3] = {0, 0, 0}, all = 0;
+            for (int j = -R; j <= R; j++)
+                for (int i = -R; i <= R; i++) {
+                    int yy = y + j, xx = x + i;
+                    if (yy < 0 || yy >= h || xx < 0 || xx >= w) continue;
+                    const float *b = g + ((size_t)yy * (size_t)w + (size_t)xx) * 3;
+                    float d = (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]);
+                    if (d > 4000) continue;
+                    float k = expf(-(float)(i * i + j * j) / 5.1f - d / 968.0f);
+                    uint32_t q = o[yy * w + xx];
+                    all += k;
+                    for (int c = 0; c < 3; c++) sum[c] += k * (float)(q >> (8 * c) & 255);
+                }
+            uint32_t q = o[y * w + x] & 0xFF000000u;
+            for (int c = 0; c < 3; c++) q |= (uint32_t)(sum[c] / all + 0.5f) << (8 * c);
+            px[y * w + x] = q;
+        }
+    free(o);
+    free(g);
+    return 1;
+}
+
 static uint32_t color(const uint8_t *p) {   /* the PS2's alpha: 128 is solid */
     uint32_t a = p[3] >= 128 ? 255 : (uint32_t)p[3] * 255 / 128;
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | a << 24;
@@ -79,14 +146,17 @@ static Img *decode(const uint8_t *b, uint32_t n, uint32_t index) {
     uint32_t colors = psm == 0x14 ? 16 : psm == 0x13 ? 256 : 0;
     if (!bytes || w > 1024 || h > 1024 || d + bytes > n || (colors && c + 4ull * colors > n)) return NULL;
     uint32_t pal[256];
+    int odd = colors == 256;
     for (uint32_t i = 0; i < colors; i++) {
         uint32_t k = colors == 256 ? (i & ~0x18u) | (i & 8) << 1 | (i & 16) >> 1 : i;   /* (the PS2 keeps 256 colours in 8 x 2 blocks) */
         pal[i] = color(b + c + 4 * k);
+        if (b[c + 4 * k + 3] != 255) odd = 0;
     }
     Img *o = img((int)w, (int)h);
     if (!o) return NULL;
     for (uint32_t i = 0; i < w * h; i++)
         o->px[i] = !colors ? color(b + d + 4 * i) : colors == 256 ? pal[b[d + i]] : pal[(b[d + i / 2] >> (i % 2 * 4)) & 15];
+    if (odd) art_restore(o->px, pal, (int)w, (int)h);
     return o;
 }
 Img *art_load(int afs, int file, int sub, int index) {

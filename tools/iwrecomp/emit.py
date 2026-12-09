@@ -1680,6 +1680,12 @@ class Emitter:
             dirty_out[a] = d
             for s in succ.get(a, []):
                 if s not in dirty_in:
+                    if s + 4 not in dirty_in or s not in insns:
+                        continue
+                    dq, s = d | written(insns[s]), s + 4   # (into a delay slot: on to what follows it)
+                    if dirty_in[s] is None or not dq <= dirty_in[s]:
+                        dirty_in[s] = frozenset(dq | (dirty_in[s] or frozenset()))
+                        work.append(s)
                     continue
                 old = dirty_in[s]
                 new = d if old is None else (old | d)
@@ -1799,6 +1805,18 @@ class Emitter:
         def irq_check(dirty, sink):
             sink.append('  if (IW_UNLIKELY(iw_pending)) { %s iw_irq(c, m); %s }' % (store({x for x in dirty if x not in CS}, post[0]), reload()))
 
+        def into_slot():
+            if (a + 4) in labels:
+                # something branches into this delay slot: run it again on that path
+                e('  goto L_%x;' % (a + 8))
+                e('L_%x:;' % (a + 4))
+                self.cur_sx = frozenset()   # (entered from elsewhere: nothing known)
+                again = []
+                body(ds, again)
+                for l in again:
+                    e('  ' + l)
+                labels.add(a + 8)
+
         for a in nodes:
             i = insns[a]
             if a in labels:
@@ -1867,18 +1885,7 @@ class Emitter:
                         e('  if (b_) {')
                         tail_jump(t, d_taken, out)
                         e('  } }')
-                if (a + 4) in labels:
-                    # something branches into this delay slot: run it again on that path
-                    e('  goto L_%x;' % (a + 8))
-                    e('L_%x:;' % (a + 4))
-                    self.cur_sx = frozenset()   # (entered from elsewhere: nothing known)
-                    ds_lines = []
-                    body(ds, ds_lines)
-                    for l in ds_lines:
-                        e('  ' + l)
-                    labels.add(a + 8)
-                    if (a + 8) not in node_set and (a + 8) >= end:
-                        pass
+                into_slot()
                 continue
             if k == 'jump':
                 t = i.target
@@ -1898,6 +1905,7 @@ class Emitter:
                 e('  %s IW_SETPC(c, 0x%xu); %s %s' % (store(call_store(i.target, set(d_in) | dsw | {31}), sxp), a,
                                                     ('%s(c, m);' % HLE_SITE[a]) if a in HLE_SITE else call_target(i.target),
                                                     call_reload(i.target)))
+                into_slot()
                 continue
             if k == 'jalr':
                 e('  { uint32_t t_ = %s;' % R(i.rs))

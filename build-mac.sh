@@ -19,8 +19,9 @@ fi
 [ -f "$iso" ] || { echo "No disc found. Put your .iso in the disc folder, or try: ./build-mac.sh --preview"; exit 1; }
 iso="$(cd "$(dirname "$iso")" && pwd)/$(basename "$iso")"
 python3 thor/prepare_game.py "$iso"
-cmake -S . -B build/mac -G Ninja -DGEN=gen-thor >/dev/null
-ninja -C build/mac
+game="$(python3 thor/prepare_game.py --which "$iso")"
+cmake -S . -B build/mac-$game -G Ninja -DGEN=gen-$game >/dev/null
+ninja -C build/mac-$game
 mkdir -p data
 ln -sfn "$iso" data/disc.iso
-[ -n "$IW_BUILD_ONLY" ] || exec build/mac/infinite-world "${@:2}"
+[ -n "$IW_BUILD_ONLY" ] || exec build/mac-$game/infinite-world "${@:2}"

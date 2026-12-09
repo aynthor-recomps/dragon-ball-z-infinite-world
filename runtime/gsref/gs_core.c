@@ -475,6 +475,14 @@ void Gs_DecodeTexture(uint64_t t0, uint64_t texa, uint32_t w, uint32_t h, uint32
                 out[y * w + x] = bits > 8 ? Gs_Expand(c, psm) : clut[c & (bits == 8 ? 255 : 15)];
             }
     }
+#ifdef IW_THOR
+    if (psm == 0x13 && cpsm == 0 && w >= 512 && h >= 256) {   /* (thor/art.c: a mod's picture with its colours out of order) */
+        extern int art_restore(uint32_t *px, const uint32_t pal[256], int w, int h);
+        uint32_t c = 0;
+        while (c < 256 && clut[c] >> 24 == 255) c++;
+        if (c == 256 && art_restore(out, clut, (int)w, (int)h)) rt_log("GS: a %u x %u picture's colours put in order", w, h);
+    }
+#endif
     gs.texa = keep;
 }
 
