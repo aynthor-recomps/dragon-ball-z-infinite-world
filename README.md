@@ -6,6 +6,8 @@
 
 **English** · [Português](README.pt-BR.md)
 
+Part of [**AYN Thor Dual-Screen Games**](https://github.com/aynthor-recomps/aynthor-dualscreen-recomps), a list of every native dual-screen game for the Thor.
+
 </div>
 
 ## ⬇️ Play

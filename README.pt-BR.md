@@ -6,6 +6,8 @@
 
 [English](README.md) · **Português**
 
+Faz parte de [**Jogos de Duas Telas para o AYN Thor**](https://github.com/aynthor-recomps/aynthor-dualscreen-recomps/blob/main/README.pt-BR.md), uma lista de todos os jogos nativos de duas telas para o Thor.
+
 </div>
 
 ## ⬇️ Jogar
