@@ -331,9 +331,6 @@ int iw_main(int argc, char **argv) {
     if (!have_disc) {
         /* not there under that name: what the folders hold, and any .iso in them */
         static const char *dirs[] = {NULL,
-#ifdef PLATFORM_VITA
-                                     "ux0:data", "ux0:", "ux0:iso",
-#endif
         };
         dirs[0] = plat_data_dir();
         rt_log("no disc image at %s", path);
@@ -378,7 +375,6 @@ int iw_main(int argc, char **argv) {
     ipu_init();
     gs_init();
     iop_init();
-#ifndef PLATFORM_VITA
     if (getenv("IW_SELFTEST")) {
         selftest_run();
         return 0;
@@ -389,7 +385,6 @@ int iw_main(int argc, char **argv) {
         fflush(NULL);
         _exit(r);
     }
-#endif
 #endif
     audio_init();
     kernel_init();

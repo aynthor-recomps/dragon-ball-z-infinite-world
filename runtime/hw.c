@@ -88,7 +88,6 @@ static const uint32_t s_dma_base[10] = {0x10008000, 0x10009000, 0x1000A000, 0x10
 volatile int g_spr_lazy_src = -1;
 static int s_spr_lazy = -1;
 volatile uint32_t g_spr_skips, g_spr_mats;   /* (the perf report) */
-#ifndef PLATFORM_VITA
 static int s_spr_check = -1;
 static uint8_t s_spr_shadow[0x4000];   /* (IW_SPR_CHECK: what the scratchpad would hold with the copies made) */
 static uint32_t s_spr_bad;
@@ -96,24 +95,19 @@ static void spr_check(const uint8_t *p, const char *what) {
     if (s_spr_check && memcmp(p, s_spr_shadow, 0x4000) && s_spr_bad++ < 30)
         rt_log("scratchpad lazy image: %s differs from what the copies would have made (%u so far)", what, s_spr_bad);
 }
-#endif
 void spr_materialize(void) {
     int x = g_spr_lazy_src;
     if (x < 0)
         return;
     g_spr_lazy_src = -1;
-#ifndef PLATFORM_VITA
     spr_check(g_ram + x, "the image made real");
-#endif
     memcpy(g_spr, g_ram + x, 0x4000);
     g_spr_mats++;
 }
 static int spr_lazy_on(void) {
     if (s_spr_lazy < 0) {
         s_spr_lazy = !(getenv("IW_SPR_LAZY") && atoi(getenv("IW_SPR_LAZY")) == 0);
-#ifndef PLATFORM_VITA
         s_spr_check = getenv("IW_SPR_CHECK") && atoi(getenv("IW_SPR_CHECK"));
-#endif
         rt_log("scratchpad: whole loads and saves %s", s_spr_lazy ? "kept as where the image is (IW_SPR_LAZY=0: copied)" : "copied (IW_SPR_LAZY=0)");
     }
     return s_spr_lazy;
@@ -634,9 +628,7 @@ static void dma_kick_body(int ch) {
         int lazy = g_spr_lazy_src;
         if (dst && lazy >= 0 && sadr == 0 && qwc == 0x400 && dst >= g_ram && dst + 0x4000 <= g_ram + IW_RAM_SIZE) {
             /* (the whole of it, its image in RAM: there already, or a RAM to RAM copy) */
-#ifndef PLATFORM_VITA
             spr_check(g_ram + lazy, "a save's image");
-#endif
             if (dst != g_ram + lazy)
                 memmove(dst, g_ram + lazy, 0x4000);
             g_spr_skips++;

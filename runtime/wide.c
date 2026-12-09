@@ -52,7 +52,6 @@ void hle_screen_matrix(CPU *restrict c, uint8_t *restrict m) {
             g_w32(ASPECT_ADDR, ASPECT_4_3);
         if (g_ux_menu43) g_ux_proj43++;
         else g_ux_proj169++;
-#ifndef PLATFORM_VITA
         {   /* (the PC: when the projections are built, against the fight's start and end) */
             extern int g_in_fight;
             extern volatile uint32_t g_task_steps, g_task_cur;
@@ -65,7 +64,6 @@ void hle_screen_matrix(CPU *restrict c, uint8_t *restrict m) {
                 last = g_in_fight;
             }
         }
-#endif
     }
     F_0012a820(c, m);
 }

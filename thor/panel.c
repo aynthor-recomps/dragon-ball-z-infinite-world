@@ -1,5 +1,6 @@
 /* The bottom screen: pause and a few cheats, both fighters' skills, player 1's combos. Drawn with the game's own pictures,
    read from the disc (art.c); without the disc, with plain boxes. */
+#include "buttons.h"
 #include "panel.h"
 #include <math.h>
 #include <pthread.h>
@@ -322,23 +323,8 @@ static void sign(int kind, int cx, int cy, int r, uint32_t c) {
 static uint32_t s_back[PANEL_W * PANEL_H];
 static uint64_t s_back_key;
 
-/* ---- the buttons, as the PS2's: the game's own list says P K G E B C D for square, triangle, cross, circle, L2, L1, R1 (its
-   default controls). In the order of the game's pictures (icon()). */
+/* ---- the buttons (buttons.c), in the order of the game's pictures (icon()) */
 static const char *const k_button[22] = {"<", ">", "P", "K", "G", "E", "L1", "L2", "R1", "<P", "<K", ">P", ">K", "<P+K", ">P+K", "P+K", "P+G", "E+G", "<E", ">E", "^E", "vE"};
-static int mark(char c, float x, float y) {   /* inside it: pixels from its middle */
-    float t;
-    switch (c) {
-        case 'E': t = sqrtf(x * x + y * y); return t > 11.6f && t < 16.2f;
-        case 'P': t = fabsf(x) > fabsf(y) ? fabsf(x) : fabsf(y); return t > 10 && t < 14.4f;
-        case 'G': t = fabsf(x) > fabsf(y) ? fabsf(x) : fabsf(y); return t < 13.5f && (fabsf(x + y) < 3.4f || fabsf(x - y) < 3.4f);
-        case 'K': y -= 4; t = y > 0.866f * fabsf(x) - 0.5f * y ? y : 0.866f * fabsf(x) - 0.5f * y; return t > 5.6f && t < 10;
-        case '+': return (fabsf(x) < 1.8f && fabsf(y) < 6.5f) || (fabsf(y) < 1.8f && fabsf(x) < 6.5f);
-        case '<': x = -x; break;
-        case '^': t = x; x = -y; y = t; break;
-        case 'v': t = x; x = y; y = t; break;
-    }
-    return (x > 0 && x < 15 && fabsf(y) < 15 - x) || (x > -14 && x <= 0 && fabsf(y) < 5.5f);
-}
 static void buttons_open(void) {
     uint32_t *px = s_px;
     s_px = s_back;
@@ -352,12 +338,12 @@ static void buttons_open(void) {
         if (word) text_c(0, w, 14, t, 0.85f, C_WHITE, C_BLACK);
         float cx = 7;
         for (int k = 0; k < n && !word; k++) {
-            uint32_t c = t[k] == 'P' ? RGB(255, 130, 215) : t[k] == 'K' ? RGB(70, 228, 150) : t[k] == 'G' ? RGB(120, 165, 255) : t[k] == 'E' ? RGB(255, 92, 100) : t[k] == '+' ? RGB(190, 196, 214) : C_WHITE;
+            uint32_t c = 0xFF000000u | button_color(t[k]);
             float cw = t[k] == '+' ? 18 : 40;
             for (int y = 0; y < h; y++)
                 for (int x = (int)cx; x < (int)(cx + cw); x++) {
                     int in = 0;
-                    for (int q = 0; q < 16; q++) in += mark(t[k], (float)x + (float)(q & 3) / 4 + 0.125f - cx - cw / 2, (float)y + (float)(q >> 2) / 4 + 0.125f - (float)h / 2);
+                    for (int q = 0; q < 16; q++) in += button_mark(t[k], (float)x + (float)(q & 3) / 4 + 0.125f - cx - cw / 2, (float)y + (float)(q >> 2) / 4 + 0.125f - (float)h / 2);
                     if (in) s_px[y * PANEL_W + x] = mix(s_px[y * PANEL_W + x], c, (uint32_t)(in * 255 / 16));
                 }
             cx += cw;

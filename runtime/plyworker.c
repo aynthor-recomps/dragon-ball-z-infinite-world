@@ -18,7 +18,6 @@ extern uint32_t g_cur_task;
 extern int g_in_fight;
 extern volatile uint32_t g_task_steps;
 
-#ifndef PLATFORM_VITA
 static int s_chk = -1;
 static uint8_t *s_s0, *s_a, *s_b, *s_w0;
 static int s_skip_next;
@@ -38,12 +37,10 @@ static void run_one(CPU *c, uint8_t *m, const CPU *base, uint32_t player) {
     c->r[4].w[1] = (player & 0x80000000u) ? ~0u : 0u;
     __real_F_002383a0(c, m);
 }
-#endif
 
 void qte_test_hook(CPU *restrict c, uint8_t *restrict m);
 void planet_test_hook(CPU *restrict c, uint8_t *restrict m);
 void __wrap_F_002383a0(CPU *restrict c, uint8_t *restrict m) {
-#ifndef PLATFORM_VITA
     {
         if (g_in_fight) qte_test_hook(c, m);
         if (g_in_fight) planet_test_hook(c, m);
@@ -125,6 +122,5 @@ void __wrap_F_002383a0(CPU *restrict c, uint8_t *restrict m) {
             return;
         }
     }
-#endif
     __real_F_002383a0(c, m);
 }

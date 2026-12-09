@@ -65,7 +65,6 @@ void __wrap_F_00203470(CPU *restrict c, uint8_t *restrict m) {
     g_square_turns++;
 }
 
-#ifndef PLATFORM_VITA
 /* IW_TEST_LEVER=step,kind (PC): at that step of a fight, the stick prompt shown as the scripts show it (kind 0: the
    still one, ScriptCmd_LeverSpriteDisplay with 0; 1: the turning one; 2..4: LeverSpriteDraw_ kind 0..2 for the
    first player's side), to see it. Called from the players' update (plyworker.c), the game's thread. */
@@ -149,7 +148,6 @@ void planet_test_hook(CPU *restrict c, uint8_t *restrict m) {
     rt_log("test: the planet seen from space started (kind %d) at step %u", kind, g_task_steps);
     *c = save;
 }
-#endif
 
 /* (tex_patch.c) the stick prompt drawn as a Square button: the first player's setting */
 int qte_square_shown(void) {

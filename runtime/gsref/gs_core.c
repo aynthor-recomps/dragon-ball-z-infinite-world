@@ -962,7 +962,6 @@ uint32_t GsRef_ReadImage(uint8_t *dst, uint32_t bytes) {
     } else
         sRead.active = 0;
     gGsReadUs += rt_now_us() - t1;
-#ifndef PLATFORM_VITA
     {   /* IW_RB_LOG=1 (PC): each read back, what it read */
         static int on = -1;
         if (on < 0) on = getenv("IW_RB_LOG") ? atoi(getenv("IW_RB_LOG")) : 0;
@@ -977,7 +976,6 @@ uint32_t GsRef_ReadImage(uint8_t *dst, uint32_t bytes) {
                    (unsigned)(t1 - t0), (unsigned)(t2 - t1));
         }
     }
-#endif
     return n;
 }
 
@@ -3291,14 +3289,12 @@ static void screenshot(void) {
     }
     if (DUMPING)
         fprintf(stderr, "== list %u\n", sFrame);
-#ifndef PLATFORM_VITA
     /* host tests: a file "dump.req" in the working folder lists the next frame's primitives (as BT3_GS_DUMP) */
     if ((sFrame & 7) == 0 && remove("dump.req") == 0) {
         sDumpFrame = (int)sFrame + 1;
         sDumpEnd = sDumpFrame + 16;
         fprintf(stderr, "dump of frames %u..%u follows\n", sFrame + 1, sFrame + 16);
     }
-#endif
 }
 
 /* ---- The render thread (GPU back end only).

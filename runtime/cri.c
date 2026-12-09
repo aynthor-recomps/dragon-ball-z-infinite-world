@@ -427,7 +427,6 @@ void cri_mix(int32_t *acc, int frames) {
     if (s_cri_fast < 0)
         s_cri_fast = !(getenv("IW_CRI_FAST") && atoi(getenv("IW_CRI_FAST")) == 0);
     plat_mutex_lock(s_lock);
-#ifndef PLATFORM_VITA
     static int chk = -1;
     if (chk < 0) chk = getenv("IW_CRI_CHECK") != NULL;
     if (chk && s_cri_fast && frames <= 4096) {   /* (PC: both ways from the same state, compared) */
@@ -454,7 +453,6 @@ void cri_mix(int32_t *acc, int frames) {
         plat_mutex_unlock(s_lock);
         return;
     }
-#endif
     cri_mix_locked(acc, frames, s_cri_fast);
     plat_mutex_unlock(s_lock);
 }

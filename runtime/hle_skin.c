@@ -130,7 +130,6 @@ static inline void skin_page_mark(uint32_t a) {
 }
 /* the vertices of one bone group (0x139334): t1 position + normal pairs at t2, t4 positions at t5 */
 volatile uint32_t g_skin_verts, g_skin_groups;   /* (counted for the perf report) */
-#ifndef PLATFORM_VITA
 uint16_t *g_skin_mark;   /* IW_HFP_STATS (PC): per 256 bytes of main memory, the skinning count it was last written in */
 static uint32_t s_skin_lo = ~0u, s_skin_hi;   /* (IW_SKIN_PAR_CHECK: where the in-order run wrote) */
 static int s_skin_span;
@@ -144,9 +143,6 @@ static inline void skin_mark(uint32_t a) {
         if (u + 32 > s_skin_hi) s_skin_hi = u + 32;
     }
 }
-#else
-#define skin_mark(a) skin_page_mark(a)
-#endif
 /* (where a vertex goes is read from its input this many vertices ahead and asked for, for writing: one vertex ahead
    was ~100 ns before the store, a third of the time main memory takes; IW_SKIN_PF, 4; IW_AB=skinpf: 1 ahead)
    (build 244: r242d, the helper on core 0 ~3.3 ms a step for ~6500 vertices, 60% of its samples on the instruction
@@ -581,10 +577,8 @@ static void skin_helper(void *arg) {
             seen = g;
             skin_take(seen, &mine);
         }
-#ifndef PLATFORM_VITA
         if (s_async_delay > 0)
             plat_sleep_us((uint32_t)s_async_delay);
-#endif
         for (int r; (r = ring_claim_one()) != 0;)
             mine += r == 2;
         __atomic_fetch_add(&g_skin_par_helped, mine, __ATOMIC_RELAXED);
@@ -603,11 +597,7 @@ static int skin_par_on(void) {
     static int on = -1;
     if (on < 0) {
         const char *e = getenv("IW_SKIN_PAR");
-#ifdef PLATFORM_VITA
-        on = e ? atoi(e) != 0 : 1;
-#else
         on = e ? atoi(e) != 0 : 0;
-#endif
         /* (build 246: r245b, the helper on core 2 (IW_SKIN_CORE=2): a fight's pictures 42.2 a second against 33.7 with it
            on core 0, where it ran half the time it had work (~1000 ns a vertex by the clock, ~500 run), the draw thread
            at its fence doing 6-44% of the groups itself; but on core 2, above the game's thread, it made the game's
@@ -637,14 +627,10 @@ int gs_skin_fence_ok(void);
 static int skin_async_now(void) {
     if (s_async < 0) {
         const char *e = getenv("IW_SKIN_ASYNC");
-#ifdef PLATFORM_VITA
-        s_async = e ? atoi(e) != 0 : 1;
-#else
         s_async = e ? atoi(e) != 0 : 0;
         if (getenv("IW_SKIN_CHECK") || getenv("IW_SKIN_PAR_CHECK"))
             s_async = 0;   /* (the checks compare memory as the call returns) */
         s_async_delay = getenv("IW_SKIN_ASYNC_DELAY_US") ? atoi(getenv("IW_SKIN_ASYNC_DELAY_US")) : 0;
-#endif
         rt_log("skinning: %s", s_async ? "in fights beside the game, the draw thread waiting for it in its queue (IW_SKIN_ASYNC=0: not)" :
                "done before the call returns (IW_SKIN_ASYNC=0)");
     }
@@ -779,7 +765,6 @@ static void native(CPU *restrict c, uint8_t *restrict m) {
     for (int i = 0; i < 4; i++)
         M.c[i] = VLD(&c->vf[28 + i]);
     uint32_t s0 = c->r[16].w[0];
-#ifndef PLATFORM_VITA
     static int parchk = -1;
     if (parchk < 0) parchk = getenv("IW_SKIN_PAR_CHECK") ? atoi(getenv("IW_SKIN_PAR_CHECK")) : 0;
     static uint8_t *m2;
@@ -795,7 +780,6 @@ static void native(CPU *restrict c, uint8_t *restrict m) {
         chain(m2, c->r[4].w[0], &s02, &M2, c->r[28].w[0]);
         s_skin_span = 0;
     }
-#endif
     if (skin_async_now()) {
         /* (the groups to the ring, the fence after them in the draw queue; a call of another step first waits for
            the last step's groups: a group of each may write the same vertices) */
@@ -831,7 +815,6 @@ static void native(CPU *restrict c, uint8_t *restrict m) {
         chain(m, c->r[4].w[0], &s0, &M, c->r[28].w[0]);
         s_collect = 0;
         skin_run_jobs(m);
-#ifndef PLATFORM_VITA
         if (chk && s_skin_hi > s_skin_lo && s_skin_hi <= IW_RAM_SIZE) {
             unsigned d = 0;
             for (uint32_t a = s_skin_lo; a < s_skin_hi; a += 4)
@@ -842,7 +825,6 @@ static void native(CPU *restrict c, uint8_t *restrict m) {
             if (d || nchk % 50 == 0)
                 rt_log("skin par check %u: %u words differ in %08x-%08x (%u groups; %u of %u checks differed)", nchk, d, s_skin_lo, s_skin_hi, s_njobs, nbad, nchk);
         }
-#endif
     } else {
         hle_skin_sync();
         chain(m, c->r[4].w[0], &s0, &M, c->r[28].w[0]);
@@ -858,7 +840,6 @@ static void native(CPU *restrict c, uint8_t *restrict m) {
 
 void hle_skin_tree(CPU *restrict c, uint8_t *restrict m) {
     IW_FN_ENTER(c, 0x139150u);
-#ifndef PLATFORM_VITA
     if (s_orig) {
         F_00139150(c, m);
         IW_FN_LEAVE(c);
@@ -907,7 +888,6 @@ void hle_skin_tree(CPU *restrict c, uint8_t *restrict m) {
         IW_FN_LEAVE(c);
         return;
     }
-#endif
     uint64_t t0 = rt_now_us();
     EEW_PUSH(EEW_SKIN);
     native(c, m);

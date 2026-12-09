@@ -36,10 +36,8 @@ int vu_wk_active(void);
 
 VuState gVu1;
 extern int g_vu_poison;
-#ifndef PLATFORM_VITA
 static uint32_t sMicroFrame[0x800], sPoisonFrame = 1;   /* (IW_VU_POISON=3, GsVu1_FrameEnd) */
 static uint64_t sStaleProg, sFreshProg;
-#endif
 #define vu gVu1
 
 /* n bytes the same (the programs' words against micro memory: some 300 uploads a picture compared whole; newlib's
@@ -142,9 +140,7 @@ static inline __attribute__((always_inline)) void qcopy_pf(uint8_t *d, const uin
     qcopy(d, s, nq);
 #endif
 }
-#ifndef PLATFORM_VITA
 static void poison_scan_k(const uint8_t *p, uint32_t len);   /* (IW_VU_POISON, below) */
-#endif
 static uint32_t sUpMemoN;   /* (GsVu1_Program's memo of the uploads, below) */
 static uint64_t sUpMemoCover;
 
@@ -702,12 +698,6 @@ static int rec_call(uint32_t pc) {
            players' planet seen from space) leaves its programs for the next build to compile) */
         static int dumped[16], nd;
         const char *dir = getenv("IW_VU_DUMP");
-#ifdef PLATFORM_VITA
-        if (!dir) {
-            dir = "ux0:data/iw/vu1dump";
-            mkdir(dir, 0777);
-        }
-#endif
         if (dir && nd < 16) {
             int seen = 0;
             for (int k = 0; k < nd; k++) seen |= dumped[k] == (int)(h & 0x7FFFFFFF);
@@ -1936,11 +1926,7 @@ static int sHfpMode = -1;   /* IW_VU_HFP: 0 off, 1 on, 2 on and off by perf repo
 static int hfp_on(void) {
     if (g_vu_hfp < 0) {
         const char *e = getenv("IW_VU_HFP");
-#ifdef PLATFORM_VITA
-        sHfpMode = e ? atoi(e) : 1;   /* (on: 11-15 pictures/s in a demo fight against 8-9 off, build 43) */
-#else
         sHfpMode = e ? atoi(e) : 1;
-#endif
         if (!g_gs_split || !Gs_GpuOn())
             sHfpMode = 0;
         g_vu_hfp = sHfpMode != 0;
@@ -1957,7 +1943,6 @@ int g_hfp_skinned;   /* (IW_HFP_STATS, PC: an unpack since the last batch had da
 int gpu_arena_direct(void);
 void *gpu_arena_take(uint32_t n, uint32_t *base, uint32_t *end);
 void gpu_hv_from_soa(void *dst, const uint8_t *data, uint32_t n, uint32_t soff);
-#ifndef PLATFORM_VITA
 /* IW_VU_POISON=1 (PC, a test for the VU worker's private copies): each fast-path batch run as vk_ then vl_, and the
    VU memory vl_ wrote over (its vertices' own stores into VU memory) filled with 0x7FBADBAD afterwards; kicks and
    the fast path's vertex blocks counted for that word and for NaNs. Nothing reading those stores later: nothing
@@ -2041,7 +2026,6 @@ static uint32_t poison_run(const VuNativeProg *np, uint8_t *out) {
     g_poison_batches++;
     return rk;
 }
-#endif
 /* ---- one vertex after another from the fast path (IW_HV_AOS=0: off; IW_AB=hvaos). The four at a time loops wrote
    their vertices field by field (hv_put4s / hv_puts), and the GS thread made records of them (hv_from_soa, the
    ADC bits a byte at a time): ~30% of the GS thread in a host fight's instruction counts (callgrind), now the
@@ -2687,9 +2671,7 @@ static int ska_strip(const uint8_t *raw, uint32_t n, uint32_t *idx, uint32_t *q1
                 s_ska_on = 0;
             __atomic_store_n(&g_ska_vst[c], v, __ATOMIC_RELEASE);
         }
-#ifndef PLATFORM_VITA
         s_ska_chk = getenv("IW_SKA_CHECK") && atoi(getenv("IW_SKA_CHECK"));
-#endif
         rt_log("VU1: the characters' strips %s", s_ska_on ? "drawn from the skinned strips' arena, written by the skinning (IW_NV_SKA=0: copied each picture)" :
                "copied into the raw ring each picture (IW_NV_SKA=0)");
     }
@@ -2751,7 +2733,6 @@ static int ska_strip(const uint8_t *raw, uint32_t n, uint32_t *idx, uint32_t *q1
             }
             *idx = gpu_ska_index(p & 3u, s_ska[i].base);
             *q1 = s_ska[i].q1;
-#ifndef PLATFORM_VITA
             if (s_ska_chk) {
                 static unsigned nchk, nbad;
                 nchk++;
@@ -2786,7 +2767,6 @@ static int ska_strip(const uint8_t *raw, uint32_t n, uint32_t *idx, uint32_t *q1
                 if (nchk % 20000 == 0)
                     rt_log("ska check: %u references, %u differed", nchk, nbad);
             }
-#endif
             g_ska_refs++;
             g_ska_ref_verts += n;
             return 1;
@@ -3635,7 +3615,6 @@ static int hfp_post(const VuNativeProg *np) {
     VuJob *j = vu_wk_slot();
     if (!j)
         return 0;
-#ifndef PLATFORM_VITA
     {   /* IW_VU_SPLIT_CHECK=1 (PC): vk_ then vl_ against vh_ from the same state: the same vertices, memory and
            registers (the state put back after) */
         static int chk = -1;
@@ -3687,7 +3666,6 @@ static int hfp_post(const VuNativeProg *np) {
             memcpy(&vu, &before, sizeof vu);
         }
     }
-#endif
     {   /* (what vk_ reads and writes, generously: not where a batch on the worker is; its count read only then) */
         uint32_t top = vu.top & 0x3FF, n;
         vu_wk_conflict(top, 1);
@@ -3708,7 +3686,6 @@ static int hfp_post(const VuNativeProg *np) {
             qcopy(buf, &vu.mem[j->top * 16], q <= have ? q : have);
             if (q > have)
                 memset(buf + have * 16, 0, (q - have) * 16);
-#ifndef PLATFORM_VITA
             {   /* IW_VU_COPY_CHECK=1 (PC): the vertices from the copy against those from VU memory itself */
                 static int cc = -1;
                 if (cc < 0) cc = getenv("IW_VU_COPY_CHECK") != NULL;
@@ -3744,7 +3721,6 @@ static int hfp_post(const VuNativeProg *np) {
                         rt_log("VU1 copy check: %u batches, %u differed", ncc, nbad);
                 }
             }
-#endif
             j->mem = buf;
         }
     }
@@ -4914,11 +4890,7 @@ extern void plat_ab_apply(uint32_t mask2);
 int GsVu1_Report(char *buf, int n, double secs) {
     if (sSoaMode < 0) {
         const char *e = getenv("IW_VU_SOA");
-#ifdef PLATFORM_VITA
         sSoaMode = e ? atoi(e) : 1;
-#else
-        sSoaMode = e ? atoi(e) : 1;
-#endif
         g_vu_soa = sSoaMode != 0;
     }
     static unsigned period;
@@ -5126,7 +5098,6 @@ int GsVu1_Report(char *buf, int n, double secs) {
    draw threads, would need it) */
 void GsVu1_FrameEnd(void) {
     int k, i;
-#ifndef PLATFORM_VITA
     if (g_vu_poison == 3) {
         static const uint32_t pat[4] = {0x7FBADBADu, 0x7FBADBADu, 0x7FBADBADu, 0x7FBADBADu};
         for (uint32_t q = 0; q < 1024; q++)
@@ -5153,7 +5124,6 @@ void GsVu1_FrameEnd(void) {
         }
         sPoisonFrame++;
     }
-#endif
 
     if (getenv("BT3_GS_VERBOSE") != NULL && (gGsFrame < 4 || gGsFrame % 60 == 0)) {
         fprintf(stderr, "vu1: frame %u: %u interpreted runs, %u instructions, %u kicks; %u calls served by shaders\n", gGsFrame, sStatRuns, sStatInstr, sStatKicks, sHle);

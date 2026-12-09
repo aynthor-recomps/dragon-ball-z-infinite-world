@@ -33,6 +33,8 @@ Só o Thor usa: no Mac o jogo é uma janela só. As imagens vêm do seu próprio
 | **Skills** | As cápsulas dos dois lutadores, lado a lado, e os botões de cada uma |
 | **Combos** | Os combos do jogador 1, botão por botão |
 
+As listas do próprio jogo mostram os mesmos botões □ △ ○ ✕ no lugar das letras.
+
 ## ▶️ Testar no Mac
 
 1. Instale as ferramentas: `brew install cmake ninja sdl3`

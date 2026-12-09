@@ -222,7 +222,6 @@ uint32_t gs_readback(uint8_t *dst, uint32_t bytes) {
     uint64_t t1 = rt_now_us();
     g_gs_drain_us += t1 - t0;
     uint32_t n = GsRef_ReadImage(dst, bytes);
-#ifndef PLATFORM_VITA
     {   /* IW_RB_LOG=1 (PC): each read back that waited: what it read, the waits, the task running */
         static int lg = -1;
         if (lg < 0) lg = getenv("IW_RB_LOG") != NULL;
@@ -235,7 +234,6 @@ uint32_t gs_readback(uint8_t *dst, uint32_t bytes) {
                    t->active, (unsigned long long)(t1 - t0), (unsigned long long)(rt_now_us() - t1), g_task_steps, g_cur_task, g_dec_active);
         }
     }
-#endif
 #else
     uint32_t n = 0;
 #endif
@@ -433,28 +431,7 @@ static Ring s_dq;
 static int s_dq_tr_wait;   /* (the timeline: the draw thread's wait for the game marked once) */
 /* the reader, nothing there: looked at again for a while before it sleeps; 1: something came (the Vita; on the PC it
    sleeps at once. A helper, so that ring_next has the same shape on both: pc_debug.h) */
-#ifdef PLATFORM_VITA
-static int ring_spin(Ring *r, uint32_t t) {
-    /* (the draw thread has core 1 to itself: it looks on 2 ms (IW_DQ_SPIN_US) before it sleeps,
-       as Grarak's MH3 port's draw thread spins up to 20 ms (a parked thread's wake took 0.1-1.9 ms there);
-       character select woke it ~400 times a second, each a system call or three on the game's side too.
-       The GS thread shares core 3 with the sound: 3000 turns, as before) */
-    static int dq_spin_us = -1;
-    if (dq_spin_us < 0) dq_spin_us = getenv("IW_DQ_SPIN_US") ? atoi(getenv("IW_DQ_SPIN_US")) : 2000;
-    int spin;
-    if (r == &s_dq && dq_spin_us > 0) {
-        uint64_t until = rt_now_us() + (uint64_t)dq_spin_us;
-        for (spin = 0;; spin++) {
-            if (__atomic_load_n(&r->head, __ATOMIC_RELAXED) != t) return 1;
-            __asm__ volatile("yield");
-            if ((spin & 1023) == 1023 && rt_now_us() >= until) return 0;
-        }
-    }
-    for (spin = 0; spin < 3000 && __atomic_load_n(&r->head, __ATOMIC_ACQUIRE) == t; spin++)
-        __asm__ volatile("yield");
-    return spin < 3000;
-}
-#elif defined(IW_DQPLAY_BUILD)
+#if   defined(IW_DQPLAY_BUILD)
 /* (build 222, the ARM model's replay: the GS queue's reader looks again for a while before it sleeps, as the Vita's GS
    thread mostly does (r216a: 141 wakes a second, it is busy or looking); the replay's reader, throwing its queue away,
    slept at every entry, and the draw thread's model counted a condition's signal and its mutex at nearly every
@@ -788,14 +765,10 @@ static inline const uint8_t *ref_base(void) {
     }
     return g_ram;
 }
-#ifndef PLATFORM_VITA
 static const char *dma_check_skin_note(uint32_t off) {
     extern uint16_t *g_skin_mark;
     return g_skin_mark && g_skin_mark[off >> 8] ? " (skinning wrote there)" : "";
 }
-#else
-static inline const char *dma_check_skin_note(uint32_t off) { (void)off; return ""; }
-#endif
 static void ref_dma_data(uint32_t kind, const DmaRef *r) {
     const uint8_t *p = ((r->pad & 0x200u) ? (const uint8_t *)g_ram : ref_base()) + r->off;
     if (s_dma_check) {
@@ -1000,7 +973,6 @@ static void mix_process(const uint8_t *p, uint32_t bytes) {
         }
     }
 }
-#ifndef PLATFORM_VITA
 /* (tests) IW_TEST_DRAW_MS=n with IW_TEST_DRAW_SPREAD=1: the n ms spread over a drawn picture's entries (by the last
    picture's count, slept in pieces of 250 us or more), not all at its end: the mirror's wait for the entry being
    worked (gs_dq_shadow) is then as short as the Vita's */
@@ -1023,8 +995,6 @@ static void test_draw_spread(void) {
         s_tdr_debt_ns = slept >= s_tdr_debt_ns ? 0 : s_tdr_debt_ns - slept;
     }
 }
-#endif
-#ifndef PLATFORM_VITA
 static void test_draw_entry(uint32_t kind) {
     if (s_tdr_spread != 0 && kind != Q_FRAME && !gVuSkipFrame) test_draw_spread();
 }
@@ -1050,10 +1020,6 @@ static void test_draw_frame(void) {
         s_tdr_n = 0;
     vc0 = g_perf_vu1_calls;
 }
-#else
-static inline void test_draw_entry(uint32_t kind) { (void)kind; }
-static inline void test_draw_frame(void) {}
-#endif
 /* (no PLATFORM_VITA blocks inside: the PGO profile taken on the PC applies to it; see pc_debug.h) */
 void gs_defer_process_(uint32_t k);
 void hle_skin_wait(uint32_t target, int who);
@@ -1577,13 +1543,8 @@ static void dq_size_frame(void) {
     if (s_dq_ab < 0) {
         s_dq_full = s_dq.size;
         const char *e = getenv("IW_DQ_KB"), *ab = getenv("IW_DQ_AB");
-#ifdef PLATFORM_VITA
-        uint32_t kb = e ? (uint32_t)atoi(e) : 512;
-        s_dq_ab = ab ? atoi(ab) : 0;   /* (r66a: 512 KB and 16 MB the same in a fight; by turns it confounded every other A/B) */
-#else
         uint32_t kb = e ? (uint32_t)atoi(e) : 0;
         s_dq_ab = ab ? atoi(ab) : 0;
-#endif
         while (kb & (kb - 1)) kb &= kb - 1;   /* (a power of two) */
         s_dq_small = kb >= 256 && (kb << 10) < s_dq_full ? kb << 10 : 0;
         {   /* IW_DQ_KB2: the other size by turns with IW_DQ_AB=1 (16 MB, the whole queue, by default) */
@@ -2614,13 +2575,11 @@ void gs_defer_help(void) {
             if (!__atomic_compare_exchange_n(&j->state, &one, 2u, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
                 continue;
             dj_walk(j, &j->buf, &j->cap, &j->bytes, 1);
-#ifndef PLATFORM_VITA
             if (s_defer_chk && (j->chk_bytes != j->bytes || memcmp(j->chk, j->buf, j->bytes))) {
                 g_defer_chk_bad++;
                 rt_log_once("deferchk", "DMA: a model's chain walked beside the game differs from its walk at the kick (%u / %u bytes, chain %08x)",
                             j->bytes, j->chk_bytes, j->tadr);
             }
-#endif
             __atomic_store_n(&j->state, 3u, __ATOMIC_RELEASE);
         }
 }
@@ -2647,9 +2606,7 @@ int gs_vif1_defer(uint32_t tadr, int tte) {
     if (s_defer_on < 0) {
         const char *e = getenv("IW_DMA_DEFER");
         s_defer_on = !(e && atoi(e) == 0);
-#ifndef PLATFORM_VITA
         s_defer_chk = getenv("IW_DEFER_CHECK") && atoi(getenv("IW_DEFER_CHECK"));
-#endif
         rt_log("DMA: the models' chains %s", s_defer_on ? "walked beside the game (IW_DMA_DEFER=0: at the kick)" : "walked at the kick (IW_DMA_DEFER=0)");
     }
     extern volatile uint32_t g_ab_mask3;
@@ -2670,10 +2627,8 @@ int gs_vif1_defer(uint32_t tadr, int tte) {
     j->pk_now = s_pk_now;
     j->pk_mirror = s_pk_mirror > 0;
     j->bytes = 0;
-#ifndef PLATFORM_VITA
     if (s_defer_chk)
         dj_walk(j, &j->chk, &j->chk_cap, &j->chk_bytes, 0);
-#endif
     uint32_t k = s_dj_head % DJ_N;
     s_dj_head++;
     s_ref_drawn = 1;
@@ -2758,12 +2713,7 @@ void gs_dma_begin(int ch) {
            until it ends: run by the timer thread while the game's threads all wait, that stopped the timer
            thread, and with it the vertical blanks, for most of each frame; on the Vita the game went from 57 to
            17 pictures a second in the intro, 1-2 in the title screen) */
-#ifdef PLATFORM_VITA
-        s_dma_mode = e ? atoi(e) : 2;   /* (VIF1's by reference: the same pictures/s as copies in a demo fight, the
-                                           game's thread a fifth busy instead of two fifths, build 43) */
-#else
         s_dma_mode = e ? atoi(e) : 1;
-#endif
         s_dma_zc = s_dma_mode == 0 || s_dma_mode >= 2;
         s_dma_hyb = s_dma_mode == 4;
         if ((s_dma_mode == 6 || s_dma_mode == 7) && g_gs_threaded && !s_cq_on) {
@@ -2983,13 +2933,7 @@ static void l2pf_thread(void *arg) {
 }
 static void l2pf_start(void) {
     const char *e = getenv("IW_L2PF");
-#ifdef PLATFORM_VITA
-    s_l2pf = e ? atoi(e) != 0 : 0;   /* (r75ab: a fight's pictures drawn 11% more often with it, then; r104a (on core 0)
-                                        and r115k (on the game's core, by turns): no difference, while it read 220-660 MB/s
-                                        (r115i) and took 13-20% of the game's core: off) */
-#else
     s_l2pf = e ? atoi(e) != 0 : 0;
-#endif
     if (s_l2pf) {
         plat_thread_create("l2pf", l2pf_thread, NULL, 64, 0);
         rt_log("DMA: the VIF1 data read into the L2 ahead of the draw thread (IW_L2PF, %s KB ahead)",
@@ -3097,16 +3041,8 @@ static void gq_size_frame(void) {   /* (the draw thread, at a frame's end, nothi
     if (s_gq_ab < 0) {
         s_gq_full = s_gq.size;
         const char *e = getenv("IW_GQ_KB"), *ab = getenv("IW_GQ_AB");
-#ifdef PLATFORM_VITA
-        uint32_t kb = e ? (uint32_t)atoi(e) : 256;   /* (r73b: 128 KB drew a fight's pictures 15% faster than 512 KB: the
-                                                        draw thread's stores into the queue hit the L2; r117b: 256 against
-                                                        128 by turns, drawn 20.2 against 18.9 a period, the draw thread
-                                                        waiting for the GS thread 29-153 ms/s against 89-165) */
-        s_gq_ab = ab ? atoi(ab) : 0;   /* (test 51: 1 MB and 8 MB the same; the small one kept) */
-#else
         uint32_t kb = e ? (uint32_t)atoi(e) : 0;
         s_gq_ab = ab ? atoi(ab) : 0;
-#endif
         while (kb & (kb - 1)) kb &= kb - 1;   /* (a power of two) */
         s_gq_small = kb >= 64 && (kb << 10) < s_gq_full ? kb << 10 : 0;   /* (64 KB or more: IW_GQ_KB) */
         {   /* IW_GQ_KB2: the other size by turns with IW_GQ_AB=1 (8 MB, the whole queue, by default) */
@@ -3822,18 +3758,7 @@ static void vu_worker(void *arg) {
 static int wk_on(void) {
     if (s_wk_on < 0) {
         const char *e = getenv("IW_VU_WORKER");
-#ifdef PLATFORM_VITA
-        /* (off: r84a, with copies, by turns: a fight drew 7-8 pictures a second with it against 15-16 without: on
-           core 0 above the render thread it went to sleep whenever render had a list, a third of the batches woke
-           it, and the GS thread waited for each block it had not done; IW_VU_CORE / IW_VU_PRIO / IW_VU_SPIN to try
-           other places. Without copies (build 47): off, fights drew 12-15 pictures a second
-           without it, 8-10 with it: each batch's split cost the draw thread more than the vertices it handed over
-           (14 us a batch against 8.5), the unpacks waited for the batches two before, and half the batches had to
-           wake the worker, a system call each) */
-        g_vu_wk_mode = e ? atoi(e) : 0;
-#else
         g_vu_wk_mode = e ? atoi(e) : 1;
-#endif
         e = getenv("IW_VU_WORKER_COPY");
         s_wk_copy = e ? atoi(e) != 0 : 1;
         s_wk_on = g_gs_split && g_vu_wk_mode != 0 && !getenv("IW_VU_NATIVE_CHECK");
@@ -3948,11 +3873,7 @@ static void frame_skip_decide(void) {
     static int max = -1, run;
     if (max < 0) {
         const char *e = getenv("IW_FRAMESKIP");
-#ifdef PLATFORM_VITA
-        max = e ? atoi(e) : 0;   /* (off: a skipped frame can leave a half-drawn picture up: flicker) */
-#else
         max = e ? atoi(e) : 0;
-#endif
         if (max > 0)
             rt_log("GS: frame skip on, at most %d frames in a row", max);
     }

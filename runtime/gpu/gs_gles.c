@@ -13,9 +13,7 @@
  * whose address is a render target's (or lies whole page rows inside one) is sampled from that target.
  * Colour as the GS has it: 0x80 = 1.0 for vertex colour and alpha (the shader rescales). Alpha is stored / 128.
  */
-#ifndef PLATFORM_VITA
 #include <sys/mman.h>
-#endif
 #include <math.h>
 #include "pc_debug.h"
 #include <stdio.h>
@@ -54,14 +52,8 @@ static float movie_keep(void) {   /* the part of the movie's height shown (1: al
     return iw_wide() && !movie_43() && movie_gl_fullscreen() ? k : 1.0f;
 }
 
-#ifdef PLATFORM_VITA
-#include <vitaGL.h>
-#include <psp2/kernel/sysmem.h>
-#include <psp2/gxm.h>
-#else
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
-#endif
 
 void rt_log(const char *fmt, ...);
 int rt_log_once(const char *key, const char *fmt, ...);
@@ -94,9 +86,7 @@ void Gs_DecodeTexture(uint64_t t0, uint64_t texa, uint32_t w, uint32_t h, uint32
 int plat_gl_init(void);                     /* the GL context, current on the calling thread */
 void plat_gl_present(int w, int h);         /* the default framebuffer (w x h) is complete */
 void plat_gl_screen(int *w, int *h);
-#ifndef PLATFORM_VITA
 void *plat_gl_proc(const char *name);       /* (PC) a GL extension's function */
-#endif
 static float zclear_value(float v);         /* (zmap_init's depth mapping: a depth clear's value) */
 
 /* ------------------------------------------------------------------------------------------------ the list */
@@ -286,13 +276,6 @@ volatile uint32_t g_ixr_waits, g_ixr_lists_off;
 #define OPIX(L, o) (((o)->ixr ? s_ixr : (L)->ix) + (o)->ifirst)   /* (an op's indices, wherever they are) */
 static volatile int s_arena_flush;       /* the GS thread waits for space: the render thread ends its open scene */
 volatile uint32_t g_arena_waits, g_arena_wait_us, g_arena_lists_off;
-#ifdef PLATFORM_VITA
-extern SceGxmNotification query_fence;   /* (vitaGL's buffers.c) */
-GLboolean vglEndOpenScene(void);         /* (vitagl-iw.patch) */
-static uint32_t gpu_done(void) { return *(volatile uint32_t *)query_fence.address; }
-static uint32_t gpu_fence_next(void) { return query_fence.value + 1; }   /* (the scene open now, when it ends) */
-static uint32_t gpu_fence_now(void) { return query_fence.value; }        /* (the last scene ended) */
-#else
 /* (PC, IW_ARENA_HOST: a GPU model for the bookkeeping's test: a scene ends at a list's showing or a flush, and is
    done 5 ms after; IW_ARENA_HOST_RECS: a smaller arena, to make the GS thread wait) */
 static volatile uint32_t s_host_ended;
@@ -301,7 +284,6 @@ static void host_scene_end(void) { s_host_end_us = rt_now_us(); __atomic_add_fet
 static uint32_t gpu_done(void) { return rt_now_us() - s_host_end_us > 5000 ? s_host_ended : s_host_ended - 1; }
 static uint32_t gpu_fence_next(void) { return s_host_ended + 1; }
 static uint32_t gpu_fence_now(void) { return s_host_ended; }
-#endif
 /* n contiguous records for the GS thread (their index in the arena), once the GPU is done with them */
 static uint32_t arena_reserve(uint32_t n) {
     uint32_t phys = s_arena_head & (ARENA_RECS - 1);
@@ -467,13 +449,11 @@ uint8_t *gpu_raw_take(uint32_t n, uint32_t *idx) {
         s_raw_head += s_raw_v - phys;
         phys = 0;
     }
-#ifndef PLATFORM_VITA
     static int nowait = -1;   /* (IW_NV_RAW_NOWAIT=1, the PC's model of the draw thread alone: nothing frees the ring) */
     if (nowait < 0)
         nowait = getenv("IW_NV_RAW_NOWAIT") && atoi(getenv("IW_NV_RAW_NOWAIT"));
     if (nowait)
         s_raw_free = s_raw_head + n > s_raw_v ? s_raw_head + n - s_raw_v : 0;
-#endif
     if (__builtin_expect(s_raw_head + n - __atomic_load_n(&s_raw_free, __ATOMIC_ACQUIRE) > s_raw_v, 0)) {
         uint64_t t0 = rt_now_us();
         g_raw_waits++;
@@ -565,7 +545,6 @@ typedef struct Slot {
     uint32_t last_frame;
     int used;
     int patched;             /* tex_patch.c knows it (decoded again when its setting changes) */
-    int vita;                /* the Options' Vita picture (upload_replace.c): drawn moved, pad_shift */
     uint16_t pw, ph;         /* the picture uploaded into it whole, from its corner (0: not known): put_box's edges */
     uint8_t relief;          /* a line of text cut by the picture's edge: moved a texel right, soft edges added (text_relief) */
 } Slot;
@@ -722,7 +701,6 @@ static int text_relief(uint32_t *px, uint32_t tw, uint32_t th, uint32_t pw, uint
 static int s_mip_hint;   /* (the state being looked up is a homogeneous (3D) draw's: its texture, if new, mipmapped) */
 extern void Gs_IdentityExplain(uint64_t t0);
 extern uint64_t Gs_TextureUploadHash(uint64_t t0);
-extern int pad_pic_hash(uint64_t h);
 extern int Gs_TextureUploadSize(uint64_t t0, uint32_t *w, uint32_t *h);
 extern int tex_patch_decoded(uint32_t *px, uint32_t tw, uint32_t th);
 static int texture_slot(uint64_t t0, uint64_t texa) {
@@ -802,7 +780,6 @@ static int texture_slot(uint64_t t0, uint64_t texa) {
     s->key_texa = ktexa;
     s->chash = ch;
     {
-        s->vita = bits == 8 && pad_pic_hash(Gs_TextureUploadHash(t0));
         uint32_t uw, uh;
         Gs_TextureUploadSize(t0, &uw, &uh);
         s->pw = (uint16_t)(uw <= tw ? uw : 0);
@@ -834,6 +811,14 @@ static int texture_slot(uint64_t t0, uint64_t texa) {
     {   /* (tex_patch.c: the stick prompt as a Square button) */
         s->patched = tex_patch_decoded(o->pixels, tw, th);
     }
+#ifdef IW_THOR
+    if (bits == 4) {   /* (thor/buttons.c: the game's command list's buttons as the PS2's) */
+        extern int buttons_texture(uint64_t hash, uint32_t **pixels, uint32_t tw, uint32_t th, uint32_t pw, uint32_t ph, int relief);
+        uint32_t k = (uint32_t)buttons_texture(Gs_TextureUploadHash(t0), &o->pixels, tw, th, s->pw, s->ph, s->relief);
+        o->w *= k;
+        o->h *= k;
+    }
+#endif
     gGpuTexDecodes++;
 #ifdef IW_PC_DEBUG
     {   /* IW_TEX_DUMP=dir (PC): each texture decoded, as a PAM picture (RGBA) named by its pixels' hash */
@@ -1017,15 +1002,8 @@ static void state_for(int ctx, DState *d) {
             uint32_t tw = 1u << ((tex0 >> 26) & 15), th = 1u << ((tex0 >> 30) & 15);
             t = 0;
             d->tex = TEX_MOVIE;
-#ifdef PLATFORM_VITA
-            /* (the copy's power-of-two planes, the picture in their corner; the game's sprite reaches its g_movie_w x h,
-               the picture's own size may be larger: movies/hd) */
-            d->tsu = (float)tw / (float)g_movie_w * (float)g_movie_pw / (float)movie_pot((uint32_t)g_movie_pw);
-            d->tsv = (float)th / (float)g_movie_h * (float)g_movie_ph / (float)movie_pot((uint32_t)g_movie_ph);
-#else
             d->tsu = (float)tw / (float)g_movie_w;
             d->tsv = (float)th / (float)g_movie_h;
-#endif
             d->tov = 0;
         }
         /* a render target as texture: its base exactly, else whole page rows inside one */
@@ -1140,7 +1118,6 @@ typedef struct SKey { uint64_t prim, frame, zbuf, test, alpha, tex0, tex1, clamp
 static struct { SKey k; DState d; uint64_t h; int valid; uint32_t used; } s_scache[SCACHE_N];
 unsigned g_gs_state_hits, g_gs_state_mru, g_gs_slot_memo;
 unsigned g_sc_conflict, g_sc_cold;   /* (PC, IW_TGEN_LOG) */
-#ifndef PLATFORM_VITA
 static void scache_check(int ctx, const DState *d) {
     static int on = -1;
     static unsigned n, bad;
@@ -1156,7 +1133,6 @@ static void scache_check(int ctx, const DState *d) {
                (unsigned long long)gGs.tex1[ctx], (unsigned long long)gGs.clamp[ctx]);
     if (n % 500000 == 0) rt_log("scache check: %u states, %u different", n, bad);
 }
-#endif
 static void state_for_cached(int ctx, DState *d) {
     SKey k;
     memset(&k, 0, sizeof k);
@@ -1785,29 +1761,6 @@ static void sprite_bake_box(V *q, const DrawCtx *dc) {
     }
 }
 
-/* The Options' Vita picture (upload_replace.c) is uploaded as the Controller page has it; on the main menu's grid it
-   is drawn moved by (-1.24, +25.2) texels (its picture up and to the right: on the grid's middle). The game slides the
-   picture between the page's place (x 191) and the grid's (x 267) over ten steps as either opens, in a straight line;
-   the move goes with that slide, in proportion (one diagonal glide, on the way in and out alike). Before build 178 two
-   pictures, the grid's uploaded when the menu came back: it jumped into place; 178 eased it over 18 pictures once the
-   menu was back, after Pan's speech bubble. Only while the Options' main task is on its grid or the Controller page
-   (pad_in_options: once a picture). x0: the sprite's left edge as drawn (GS pixels). The move's share 0..1. */
-#define PAD_X_PAGE 191.0f
-#define PAD_X_GRID 267.0f
-extern int pad_in_options(void);
-static float pad_shift(float x0) {
-    static uint32_t frame = ~0u;
-    static int in;
-    if (frame != s_frame) {
-        in = pad_in_options();
-        frame = s_frame;
-    }
-    if (!in)
-        return 0.0f;
-    float t = (x0 - PAD_X_PAGE) / (PAD_X_GRID - PAD_X_PAGE);
-    return t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
-}
-
 /* The fights' quick-time prompt (the user, 189p: "make the square button prompt and yellow clash shape smaller, as
    Tenkaichi 3 shows its prompts"): the Square button (tex_patch.c, in the stick's cells of the HUD picture) and the
    yellow star behind it, both sprites from that picture (Slot.patched), drawn smaller about their own centres (the
@@ -2106,33 +2059,6 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *gv) {
             prompt_shrink(q, tw, th);
         if (ti != -1) {
             put_box(q, 6, &dc);   /* (its edge texels sampled at their centres: no line of the next one along an edge) */
-            if (ti >= 0 && s_slots[ti].vita) {   /* (moved inside its box: past its edges, the edges' empty texels) */
-                float e = pad_shift(q[0].x);
-#ifdef IW_PC_DEBUG
-                if (getenv("IW_PAD_LOG")) {   /* (where the game draws it, as that changes) */
-                    static float lx, ly, lw;
-                    float w = q[2].x - q[0].x;
-                    if (q[0].x != lx || q[0].y != ly || w != lw) {
-                        rt_log("padpic: step %u: drawn at %.1f, %.1f, %.1f wide (moved %.2f)", g_task_steps, q[0].x, q[0].y, w, e);
-                        lx = q[0].x; ly = q[0].y; lw = w;
-                    }
-                }
-#endif
-                if (e > 0.0f) {
-                    float ds = -1.2422f * e / tw, dt = 25.2066f * e / th;
-                    for (int j = 0; j < 6; j++) {
-                        q[j].s += ds;
-                        q[j].t += dt;
-                    }
-                    if (!q[0].pad[0]) {   /* (no box: put_box's whole picture instead) */
-                        float b[4] = {0.5f / tw, 0.5f / th, 231.5f / tw, 159.5f / th};
-                        for (int j = 0; j < 6; j++) {
-                            memcpy(q[j].box, b, sizeof b);
-                            q[j].pad[0] = 255;
-                        }
-                    }
-                }
-            }
             sprite_whole(q, &dc, &gv[0], &gv[1], fst);
             sprite_bake_box(q, &dc);
         }
@@ -3521,105 +3447,9 @@ static GLuint compile(GLenum kind, const char *src) {
    program, named by a hash of its sources): each takes the compiler half a second or more, a stall the first time a
    draw wants it (the start screen's first picture waited for three) and some seconds at every start. Loaded again
    with glProgramBinary. IW_SHADER_CACHE=0: not. ---- */
-#ifdef PLATFORM_VITA
-#include <psp2/io/fcntl.h>
-#include <psp2/io/stat.h>
-#include <psp2/kernel/processmgr.h>
-#include <psp2/kernel/threadmgr.h>
-static int s_pcache = -1;
-static uint64_t prog_key(const char *vs, const char *fs, int blit) {
-    uint64_t h = 1469598103934665603ull ^ (uint64_t)blit ^ 0x6977736831ull;   /* (and a version: change it to drop them all) */
-    for (const char *p = vs; *p; p++) h = (h ^ (uint8_t)*p) * 1099511628211ull;
-    h = (h ^ 0xFF) * 1099511628211ull;
-    for (const char *p = fs; *p; p++) h = (h ^ (uint8_t)*p) * 1099511628211ull;
-    return h;
-}
-static GLuint prog_load(uint64_t key) {
-    char path[96];
-    snprintf(path, sizeof path, "ux0:data/iw/shaders/%016llx.bin", (unsigned long long)key);
-    SceUID fd = sceIoOpen(path, SCE_O_RDONLY, 0);
-    if (fd < 0) {
-        /* (the ones packed with the build: app0:shaders, the programs a test run made on the Vita, so that a new
-           install starts with none to compile; a file there that will not load is left alone, compiled again) */
-        snprintf(path, sizeof path, "app0:shaders/%016llx.bin", (unsigned long long)key);
-        fd = sceIoOpen(path, SCE_O_RDONLY, 0);
-        if (fd < 0)
-            return 0;
-    }
-    int len = (int)sceIoLseek(fd, 0, SCE_SEEK_END);
-    sceIoLseek(fd, 0, SCE_SEEK_SET);
-    void *buf = len > 64 && len < (1 << 20) ? malloc((size_t)len) : NULL;
-    int got = buf ? sceIoRead(fd, buf, (SceSize)len) : -1;
-    sceIoClose(fd);
-    if (got != len) {
-        free(buf);
-        return 0;
-    }
-    GLuint p = glCreateProgram();
-    glProgramBinary(p, 0, buf, len);
-    free(buf);
-    GLint ok = 0;
-    glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        glDeleteProgram(p);
-        if (path[0] == 'u')
-            sceIoRemove(path);
-        return 0;
-    }
-    return p;
-}
-static void prog_save(GLuint p, uint64_t key) {
-    GLint len = 0;
-    glGetProgramiv(p, GL_PROGRAM_BINARY_LENGTH, &len);
-    if (len <= 64 || len > (1 << 20))
-        return;
-    void *buf = malloc((size_t)len + 4096);
-    if (!buf)
-        return;
-    GLsizei got = 0;
-    GLenum fmt = 0;
-    glGetProgramBinary(p, len + 4096, &got, &fmt, buf);
-    if (got > 64) {
-        sceIoMkdir("ux0:data/iw/shaders", 0777);
-        char path[96], tmp[100];
-        snprintf(path, sizeof path, "ux0:data/iw/shaders/%016llx.bin", (unsigned long long)key);
-        snprintf(tmp, sizeof tmp, "%s.tmp", path);
-        SceUID fd = sceIoOpen(tmp, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
-        if (fd >= 0) {
-            int w = sceIoWrite(fd, buf, (SceSize)got);
-            sceIoClose(fd);
-            if (w == got)
-                sceIoRename(tmp, path);
-            else
-                sceIoRemove(tmp);
-        }
-    }
-    free(buf);
-}
-#endif
 static GLuint program_compile(const char *vs, const char *fs, int blit);
 static GLuint program(const char *vs, const char *fs, int blit) {
-#ifdef PLATFORM_VITA
-    if (s_pcache < 0)
-        s_pcache = !(getenv("IW_SHADER_CACHE") && atoi(getenv("IW_SHADER_CACHE")) == 0);
-    uint64_t key = s_pcache ? prog_key(vs, fs, blit) : 0;
-    if (s_pcache) {
-        uint64_t t0 = rt_now_us();
-        GLuint p = prog_load(key);
-        if (p) {
-            static unsigned n;
-            if (n++ < 3 || n % 16 == 0)
-                rt_log("GPU: program %016llx from the memory card in %u ms (%u so far)", (unsigned long long)key, (unsigned)((rt_now_us() - t0) / 1000), n);
-            return p;
-        }
-    }
-    GLuint p = program_compile(vs, fs, blit);
-    if (p && s_pcache)
-        prog_save(p, key);
-    return p;
-#else
     return program_compile(vs, fs, blit);
-#endif
 }
 static GLuint program_compile(const char *vs, const char *fs, int blit) {
     GLuint v = compile(GL_VERTEX_SHADER, vs), f = compile(GL_FRAGMENT_SHADER, fs);
@@ -3697,10 +3527,6 @@ static inline int rsy(int y) { return (int)((float)y * s_rsy + 0.5f); }
    reach (their scissors, rounded up to 32), not the whole surface: the tiles below are neither drawn nor loaded and
    stored at each scene (vitagl-iw.patch's vglFramebufferValidRegion; it grows when a draw reaches further, a new
    scene then). IW_VALID_REGION=0: all of it. */
-#ifdef PLATFORM_VITA
-void vglFramebufferValidRegion(GLuint fb, GLint w, GLint h);
-void vglFramebufferDepthMode(GLuint fb, GLboolean load, GLboolean store);
-#endif
 static void target_region(RTgt *t, int sy1) {
     static int on = -1;
     if (on < 0)
@@ -3713,9 +3539,6 @@ static void target_region(RTgt *t, int sy1) {
     t->vrows = rows;
     int ph = rsy((int)rows);
     ph = ph > t->ph ? t->ph : ph;
-#ifdef PLATFORM_VITA
-    vglFramebufferValidRegion(t->fbo, t->pw, ph);
-#endif
     rt_log("GPU: target %03x: scenes cover its first %u rows (%d)", t->fbp, rows, ph);
 }
 static uint32_t s_rframe;
@@ -3773,9 +3596,7 @@ static RTgt *rtarget(uint32_t fbp, uint32_t fbw, int create) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glGenRenderbuffers(1, &t->depth);
     glBindRenderbuffer(GL_RENDERBUFFER, t->depth);
-#if defined(PLATFORM_VITA)
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, t->pw, t->ph);
-#elif defined(GL_DEPTH_COMPONENT24_OES)
+#if   defined(GL_DEPTH_COMPONENT24_OES)
     {   /* IW_DEPTH_F32=1 (PC): a float depth buffer as the Vita's (vitaGL's DF32M), which keeps the fractions
            the 24-bit one rounds away: the Vita's depth ties seen here (zlead_init) */
         static int f32 = -1;
@@ -3866,11 +3687,7 @@ static float mip_bias(void) {
     if (b > 0.0f) b = 0.0f;
     return b;
 }
-#ifdef PLATFORM_VITA
-static const char k_deriv_ext[] = "";   /* (vitaGL's translator drops #extension and has dFdx / dFdy) */
-#else
 static const char k_deriv_ext[] = "#extension GL_OES_standard_derivatives : enable\n";
-#endif
 /* the vertex program for a variant (key -1: the general program's, every varying) */
 static const char *vs_for(int key) {
     static char vsrc[2560];
@@ -3940,11 +3757,7 @@ static Prog *prog_for(int key) {
         return &s_uber;
     if (s_fs_half < 0) {
         s_fs_half = getenv("IW_FS_HALF") ? atoi(getenv("IW_FS_HALF")) != 0 :
-#ifdef PLATFORM_VITA
-            1;
-#else
             0;   /* half4 is vitaGL's; desktop GLSL has none */
-#endif   /* (r65c: the start screen's draws 5% quicker) */
         s_fs_box = getenv("IW_FS_BOX") ? atoi(getenv("IW_FS_BOX")) != 0 : 1;
         rt_log("GPU: fragment programs: colours in %s precision, %s", s_fs_half ? "half" : "full",
                s_fs_box ? "2D draws' coordinates clamped without a division, 3D draws' divided without a clamp" : "every draw's coordinates divided and clamped");
@@ -4058,12 +3871,6 @@ static int s_zdirect;
 static void zmap_init(void) {
     const char *e = getenv("IW_ZDIRECT");
     int want = !e || atoi(e) != 0;
-#ifdef PLATFORM_VITA
-    if (want) {
-        glDepthRangef(-1.0f, 1.0f);
-        s_zdirect = 1;
-    }
-#else
     if (want) {
         const char *ext = (const char *)glGetString(GL_EXTENSIONS);
         void (*cc)(GLenum, GLenum) = ext && strstr(ext, "GL_EXT_clip_control") ? (void (*)(GLenum, GLenum))plat_gl_proc("glClipControlEXT") : NULL;
@@ -4072,16 +3879,11 @@ static void zmap_init(void) {
             s_zdirect = 1;
         }
     }
-#endif
     rt_log("GPU: depth carried %s (IW_ZDIRECT)", s_zdirect ? "as the GS's Z / its range itself, the viewport's depth the identity" :
            want ? "as 2 d - 1 (no GL_EXT_clip_control)" : "as 2 d - 1 (IW_ZDIRECT=0)");
 }
 /* (a depth clear's value as vitaGL's clear needs it) */
 static float zclear_value(float v) {
-#ifdef PLATFORM_VITA
-    if (s_zdirect)
-        return (v + 1.0f) * 0.5f;
-#endif
     return v;
 }
 /* (zbias: the steps a draw is drawn nearer by, as above; zofs: its depth's scale and offset, u_ofs.z / .w) */
@@ -4491,11 +4293,7 @@ static void scene_plan(const List *L, uint32_t i, RTgt *t) {
             t->vrows = rows;
             int ph = rsy((int)rows);
             ph = ph > t->ph ? t->ph : ph;
-#ifdef PLATFORM_VITA
-            vglFramebufferValidRegion(t->fbo, t->pw, ph);
-#else
             (void)ph;
-#endif
         }
     }
     if (!zuse) g_rt_nodepth++;
@@ -4512,11 +4310,7 @@ static void scene_plan(const List *L, uint32_t i, RTgt *t) {
     }
 #endif
     int dl = (zuse && zload) || zkeep, ds = zuse || zkeep;
-#ifdef PLATFORM_VITA
-    vglFramebufferDepthMode(t->fbo, dl, ds);
-#else
     (void)dl; (void)ds;
-#endif
 }
 
 static GLuint s_rawbo;
@@ -4553,11 +4347,6 @@ static void vertex_format(int hv) {
    equal draws, each logged with what its draws are (3D / blended / alpha-tested / textured from a target, their
    vertices): where in a fight's picture the GPU's time goes (each cut adds a store and a load of the target: the
    smallest chunk's time is about that). */
-#ifdef PLATFORM_VITA
-void vglProfileScenes(GLboolean on);
-int vglProfileRead(GLuint *fbs, uint32_t *us, int max);
-extern uint32_t vgl_scene_count;
-#endif
 static GLuint s_shown_fbo_id(void);
 static int s_prof_on, s_prof_ops;
 static uint32_t s_prof_list;
@@ -4568,117 +4357,12 @@ static struct { uint32_t first, last, draws, hv, blend, ate, tgt, verts; } s_pro
 static int s_prof_nc;
 static void prof_presented(void);
 static void prof_list_begin(const List *L) {
-#ifdef PLATFORM_VITA
-    static int every = -1, ops_every = -1;
-    if (every < 0) {
-        every = getenv("IW_GPU_PROF") ? atoi(getenv("IW_GPU_PROF")) : 600;
-        ops_every = getenv("IW_GPU_PROF_OPS") ? atoi(getenv("IW_GPU_PROF_OPS")) : 0;
-    }
-    if (s_prof_on)   /* (the profiled list was not shown: what it had, now; the scenes of one list only) */
-        prof_presented();
-    if (every <= 0 || (s_rframe + 1) % (unsigned)every != 0)
-        return;
-    uint32_t draws = 0;
-    for (uint32_t i = 0; i < L->nop; i++)
-        draws += L->op[i].kind == OP_DRAW;
-    s_prof_ops = ops_every > 0 && (s_rframe + 1) % (unsigned)ops_every == 0 && draws <= 80;
-    s_prof_nops = 0;
-    {
-        static int chunks = -1;
-        if (chunks < 0) chunks = getenv("IW_GPU_PROF_CHUNKS") ? atoi(getenv("IW_GPU_PROF_CHUNKS")) : 0;
-        if (chunks > 60) chunks = 60;
-        s_prof_chunk = chunks > 1 && draws > 80 ? (draws + (uint32_t)chunks - 1) / (uint32_t)chunks : 0;
-        s_prof_cdraws = 0;
-        s_prof_nc = 0;
-        s_prof_cfirst = 0;
-        memset(s_prof_c, 0, sizeof s_prof_c);
-        s_prof_L = L;
-    }
-    s_prof_on = 1;
-    s_prof_list = s_rframe + 1;
-    vglProfileScenes(GL_TRUE);
-#else
     (void)L;
-#endif
 }
 static void prof_op_done(uint32_t i) {
-#ifdef PLATFORM_VITA
-    if (s_prof_chunk && s_prof_on && s_rframe == s_prof_list && s_prof_nc < 64) {   /* (IW_GPU_PROF_CHUNKS) */
-        const Op *o = &s_prof_L->op[i];
-        const DState *d = &s_prof_L->st[o->state];
-        if (s_prof_c[s_prof_nc].draws && d->fbp != s_prof_lastfbp) {   /* (another target: its own scene, its own chunk) */
-            s_prof_nc++;
-            s_prof_cdraws = 0;
-            if (s_prof_nc >= 64)
-                return;
-        }
-        s_prof_lastfbp = d->fbp;
-        typeof(s_prof_c[0]) *c = &s_prof_c[s_prof_nc];
-        if (!c->draws) c->first = i;
-        c->last = i;
-        c->draws++;
-        c->hv += o->hv != 0;
-        c->blend += d->abe;
-        c->ate += d->ate && d->atst != 1;
-        c->tgt += d->tex <= -2 && d->tex != TEX_MOVIE;
-        c->verts += o->indexed ? o->icount : o->count;
-        if (++s_prof_cdraws % s_prof_chunk == 0) {
-            glFlush();
-            s_prof_nc++;
-        }
-        return;
-    }
-    if (!s_prof_ops || !s_prof_on || s_rframe != s_prof_list)   /* (build 56: the flag outlived its list, a scene
-                                                                    per draw for 240 lists: 1 picture a second) */
-        return;
-    glFlush();   /* (vitaGL: the scene ends here; the next draw starts another) */
-    if (s_prof_nops < 128)
-        s_prof_op_at[s_prof_nops++] = (int)i;
-#else
     (void)i;
-#endif
 }
 static void prof_presented(void) {
-#ifdef PLATFORM_VITA
-    if (!s_prof_on)
-        return;
-    GLuint fbs[128];
-    uint32_t us[128];
-    int n = vglProfileRead(fbs, us, 128);
-    vglProfileScenes(GL_FALSE);
-    s_prof_on = 0;
-    int ops = s_prof_ops;
-    s_prof_ops = 0;
-    if (s_prof_chunk && s_prof_nc < 64 && s_prof_c[s_prof_nc].draws) s_prof_nc++;   /* (the last, part of a chunk) */
-    char line[600];
-    int o = snprintf(line, sizeof line, "gpu: list %u, %d scenes:", s_prof_list, n);
-    uint32_t total = 0;
-    int opk = 0;
-    for (int k = 0; k < n; k++) {
-        const char *what = "?";
-        char nm[16];
-        if (fbs[k] == 0) what = "screen";
-        else if (fbs[k] == s_shown_fbo_id()) what = "picture";
-        else {
-            for (int t = 0; t < TARGETS; t++)
-                if (s_rt[t].used && s_rt[t].fbo == fbs[k]) { snprintf(nm, sizeof nm, "%03x", s_rt[t].fbp); what = nm; }
-        }
-        total += us[k];
-        if (ops && opk < s_prof_nops && fbs[k] != 0 && fbs[k] != s_shown_fbo_id()) {
-            rt_log("gpu op: list %u op %d (target %s): %.2f ms", s_prof_list, s_prof_op_at[opk], what, us[k] / 1000.0);
-            opk++;
-        }
-        if (s_prof_chunk && opk < 64 && s_prof_c[opk].draws && fbs[k] != 0 && fbs[k] != s_shown_fbo_id()) {
-            typeof(s_prof_c[0]) *c = &s_prof_c[opk];
-            rt_log("gpu chunk: list %u ops %u-%u (target %s): %.2f ms, %u draws (%u 3D, %u blended, %u alpha-tested, %u from a target), %u vertices",
-                   s_prof_list, c->first, c->last, what, us[k] / 1000.0, c->draws, c->hv, c->blend, c->ate, c->tgt, c->verts);
-            opk++;
-        }
-        if (o < (int)sizeof line - 40)
-            o += snprintf(line + o, sizeof line - o, " %s %.2f", what, us[k] / 1000.0);
-    }
-    rt_log("%s ms; %.2f ms in all", line, total / 1000.0);
-#endif
 }
 
 /* ---- A draw whose blending leaves the target as it was: the start screen fades its layers in and out, and a
@@ -5274,7 +4958,6 @@ static int twice_check(List *L) {
 }
 #endif
 
-#ifndef PLATFORM_VITA
 static void arena_host_upload(const List *L) {   /* (PC, IW_ARENA_HOST: the arena's bookkeeping tested; GL has no buffer that reads our memory) */
     if (!s_arena)
         return;
@@ -5295,10 +4978,6 @@ static void arena_host_upload(const List *L) {   /* (PC, IW_ARENA_HOST: the aren
                 glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, (GLintptr)(L->op[i].ifirst * 4u), (GLsizeiptr)(L->op[i].icount * 4u), &s_ixr[L->op[i].ifirst]);
     }
 }
-#endif
-#ifdef PLATFORM_VITA
-static int s_mip_wait;   /* (mipmaps made by the transfer engine not yet waited for: see the upload op) */
-#endif
 #ifdef IW_PC_DEBUG
 /* IW_VAR_STATS=n (PC, build 191): every n lists, the fragment program variants the draws since used, with their draws,
    vertices and the pixels their triangles cover (GS pixels, clipped to the scissor's box, overdraw counted: what the
@@ -5710,9 +5389,7 @@ static void draw_list(List *L) {
         glBindBuffer(GL_ARRAY_BUFFER, s_rawbo);
         glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(L->nraw * 48u), L->raw, GL_STREAM_DRAW);
     }
-#ifndef PLATFORM_VITA
     arena_host_upload(L);
-#endif
     s_ebo_cur = 0;   /* (bound again at the first indexed draw) */
     glEnableVertexAttribArray(0);
     glEnableVertexAttribArray(1);
@@ -5739,12 +5416,6 @@ static void draw_list(List *L) {
     }
     for (uint32_t i = 0; i < nop_end; i++) {
         Op *o = &L->op[i];
-#ifdef PLATFORM_VITA
-        if (__builtin_expect(s_mip_wait, 0) && o->kind != OP_UPLOAD && o->kind != OP_FREE) {
-            sceGxmTransferFinish();
-            s_mip_wait = 0;
-        }
-#endif
         if (o->kind == OP_UPLOAD) {
             uint64_t tx0 = rt_now_us();
             g_rt_uploads++;
@@ -5772,15 +5443,6 @@ static void draw_list(List *L) {
             s_slot_mip[o->slot] = 0;
             if (o->hv && mip_3d()) {
                 glGenerateMipmap(GL_TEXTURE_2D);
-#ifdef PLATFORM_VITA
-                /* (vitaGL makes the levels with the GPU's transfer engine, sceGxmTransferDownscale, given no sync object:
-                   nothing orders those transfers before the scene that reads them, so a texture uploaded and drawn in
-                   the same picture could be read from levels still being written, garbage for a picture where its
-                   smaller levels show (the far ground as a stage loads, a texture uploaded again in a fight). The
-                   transfers are waited for before the next op that is not an upload (s_mip_wait): once for a run of
-                   uploads, tens of them as a stage loads.) */
-                s_mip_wait = 1;
-#endif
                 s_slot_mip[o->slot] = 1;
                 g_rt_mips++;
             }
@@ -5849,9 +5511,6 @@ static void draw_list(List *L) {
             cur_fmt = -1;
             if (o->count == 2) {   /* the read back picture written in again (GsGpu_Transfer): GsGpu_ReadBack's copy */
                 target_region(t, (int)(o->y + o->h) - 1);
-#ifdef PLATFORM_VITA
-                vglFramebufferDepthMode(t->fbo, GL_FALSE, GL_FALSE);   /* (its depth neither read nor written: kept as it is) */
-#endif
                 glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
                 glViewport(0, 0, t->pw, t->ph);
                 int x0 = rsx((int)o->x), y0 = rsy((int)o->y), x1 = rsx((int)(o->x + o->w)), y1 = rsy((int)(o->y + o->h));
@@ -5872,9 +5531,6 @@ static void draw_list(List *L) {
             if (o->count == 1) {   /* a fill (GsGpu_Transfer): the target cleared to that colour in the rectangle */
                 g_rt_fills++;
                 target_region(t, (int)(o->y + o->h) - 1);
-#ifdef PLATFORM_VITA
-                vglFramebufferDepthMode(t->fbo, GL_FALSE, GL_FALSE);   /* (its depth neither read nor written: kept as it is) */
-#endif
                 glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
                 glViewport(0, 0, t->pw, t->ph);
                 int x0 = rsx((int)o->x), y0 = rsy((int)o->y), x1 = rsx((int)(o->x + o->w)), y1 = rsy((int)(o->y + o->h));
@@ -6107,11 +5763,7 @@ static void draw_list(List *L) {
                     float k = movie_keep();
                     if (k < 1.0f) {
                         /* the middle k of the picture's height across the game's whole sprite */
-#ifdef PLATFORM_VITA
-                        float vh = (float)g_movie_ph / (float)movie_pot((uint32_t)g_movie_ph);
-#else
                         float vh = 1.0f;
-#endif
                         sv *= k;
                         ov = vh * (1.0f - k) * 0.5f;
                     }
@@ -6365,13 +6017,6 @@ static void pace_before_swap(uint64_t nominal) {
         dmax = (getenv("IW_PACE_MAX_MS") ? atoi(getenv("IW_PACE_MAX_MS")) : 120) * 1000;
         decay = getenv("IW_PACE_DECAY_US") ? atoi(getenv("IW_PACE_DECAY_US")) : 300;
     }
-#ifdef PLATFORM_VITA
-    /* (the Vita: the swap is not held; the display's own thread holds the picture, plat_vita.c's pace_display_cb, so
-       the render thread goes on with the next list: holding the swap held the GS thread too, which waits for the
-       render thread to take its list, r115h) */
-    g_pace_nominal_next = nominal;
-    return;
-#endif
     extern volatile uint32_t g_ab_mask;
     int pace = on ^ ((g_ab_mask & 524288u) != 0);   /* (IW_AB=pace) */
     uint64_t now = rt_now_us();
@@ -6395,19 +6040,7 @@ static void pace_before_swap(uint64_t nominal) {
             g_pace_d_us = r < (uint32_t)dmax ? r : (uint64_t)dmax;
         } else {
             uint64_t target = nominal + g_pace_d_us;
-#ifdef PLATFORM_VITA
-            /* (the swap a few ms before the refresh it is due at, so that the GPU's last scene is done by then: the
-               display takes the picture at the refresh after its rendering ends) */
-            extern volatile uint64_t g_plat_vblank_us;
-            uint64_t vb = g_plat_vblank_us, release = target;
-            if (vb && vb <= target && target - vb < 1000000) {
-                uint64_t k = (target - vb + P / 2) / P;   /* (the nearest refresh) */
-                release = vb + k * P;
-                release = release > 3000 ? release - 3000 : release;
-            }
-#else
             uint64_t release = target;
-#endif
             if (now + 300 < release) {
                 uint64_t w0 = now;
                 while (now + 300 < release) {
@@ -6496,64 +6129,6 @@ static void border_draw(float dw) {
 #undef BX
     g_ux_borders++;
 }
-/* (build 232, ux.c) the port's settings screen over the picture: its picture (made by the game thread when something on
-   it changes) put into a texture when new, drawn in the middle of the screen pixel for pixel, blended by its alpha */
-static GLuint s_ov_tex;
-static uint32_t s_ov_tver;
-extern const uint32_t *ux_overlay_pixels(int *w, int *h, uint32_t *ver);
-static void overlay_draw(void) {
-    int w, h;
-    uint32_t ver;
-    const uint32_t *px = ux_overlay_pixels(&w, &h, &ver);
-    if (!px || !s_copy_prog)
-        return;
-    if (!s_ov_tex) {
-        glGenTextures(1, &s_ov_tex);
-        s_ov_tver = ver - 1u;
-    }
-    glBindTexture(GL_TEXTURE_2D, s_ov_tex);
-    if (ver != s_ov_tver) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        s_ov_tver = ver;
-    }
-    float x1 = (float)w / (float)s_screen_w, y1 = (float)h / (float)s_screen_h;
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    blit_with(s_copy_prog, s_ov_tex, -x1, x1, y1, -y1, 0, 1, 0, 1);
-    glDisable(GL_BLEND);
-}
-/* (build 243, ux.c) the Vita Settings page over the Options' panel: its picture, laid out in the stretched menus' pixels
-   (960 x 544), drawn where those pixels are on the screen (the picture's half-width dw: the whole width, or 4:3 in the
-   middle), blended by its alpha */
-static GLuint s_vp_tex;
-static uint32_t s_vp_tver;
-extern const uint32_t *ux_page_pixels(int *w, int *h, uint32_t *ver, int *ox, int *oy);
-static void page_draw(float dw) {
-    int w, h, ox, oy;
-    uint32_t ver;
-    const uint32_t *px = ux_page_pixels(&w, &h, &ver, &ox, &oy);
-    if (!px || !s_copy_prog)
-        return;
-    if (!s_vp_tex) {
-        glGenTextures(1, &s_vp_tex);
-        s_vp_tver = ver - 1u;
-    }
-    glBindTexture(GL_TEXTURE_2D, s_vp_tex);
-    if (ver != s_vp_tver) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        s_vp_tver = ver;
-    }
-    float x0 = ((float)ox / 480.0f - 1.0f) * dw, x1 = ((float)(ox + w) / 480.0f - 1.0f) * dw;
-    float y0 = 1.0f - (float)oy / 272.0f, y1 = 1.0f - (float)(oy + h) / 272.0f;
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    blit_with(s_copy_prog, s_vp_tex, x0, x1, y0, y1, 0, 1, 0, 1);
-    glDisable(GL_BLEND);
-}
 static uint64_t s_present_nominal;
 static void present(List *L) {
     g_present_frame = L->frame;
@@ -6638,9 +6213,6 @@ static void present(List *L) {
         } else {
             boot_draw();
         }
-        if (t)
-            page_draw(full ? 1.0f : (float)s_screen_h * 4.0f / 3.0f / (float)s_screen_w);
-        overlay_draw();
         pace_before_swap(s_present_nominal);
         plat_gl_present(s_screen_w, s_screen_h);
         return;
@@ -6673,11 +6245,9 @@ static void present(List *L) {
             border_draw(dw);
         blit_with(s_grade_prog ? s_grade_prog : s_blit_prog, s_shown_tex, -dw, dw, 1, -1, 0, s_shown_u, 0, s_shown_v);
         boot_gone();
-        page_draw(dw);
     } else {
         boot_draw();
     }
-    overlay_draw();
     pace_before_swap(s_present_nominal);
     plat_gl_present(s_screen_w, s_screen_h);
 }
@@ -6691,40 +6261,9 @@ static int s_boot_gone;
 static void boot_gone(void);
 extern const uint32_t *plat_boot_image(void);
 static void boot_draw(void) {
-#ifdef PLATFORM_VITA
-    static int again = -1;
-    if (again < 0) again = getenv("IW_BOOT_GL") && atoi(getenv("IW_BOOT_GL")) != 0;
-    if (!again) {
-        boot_gone();   /* (its memory let go) */
-        return;
-    }
-    if (s_boot_gone || !s_blit_prog)
-        return;
-    if (!s_boot_tex) {
-        const uint32_t *px = plat_boot_image();
-        if (!px) {
-            s_boot_gone = 1;
-            return;
-        }
-        glGenTextures(1, &s_boot_tex);
-        glBindTexture(GL_TEXTURE_2D, s_boot_tex);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 960, 544, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    }
-    blit_with(s_blit_prog, s_boot_tex, -1, 1, 1, -1, 0, 1, 0, 1);
-#endif
 }
 extern void plat_boot_done(void);
 static void boot_gone(void) {
-#ifdef PLATFORM_VITA
-    if (s_boot_gone)
-        return;
-    s_boot_gone = 1;
-    if (s_boot_tex) {
-        glDeleteTextures(1, &s_boot_tex);
-        s_boot_tex = 0;
-    }
-    plat_boot_done();
-#endif
 }
 
 #ifndef IW_PLAY
@@ -6782,19 +6321,7 @@ static void shader_sweep(void) {
     if (!e || !*e || !strcmp(e, "0"))
         return;
     char dir[200], path[260];
-#ifdef PLATFORM_VITA
-    /* (1: ux0:data/iw/sweep, as Vita3K's harness lays it out, else app0:sweep, the sources packed with a test build:
-       the counts are in the log either way, the binaries written only where the folder can take them) */
-    snprintf(dir, sizeof dir, "%s", strcmp(e, "1") ? e : "ux0:data/iw/sweep");
-    snprintf(path, sizeof path, "%s/list.txt", dir);
-    if (!strcmp(e, "1")) {
-        void *f = plat_file_open(path);
-        if (f) plat_file_close(f);
-        else snprintf(dir, sizeof dir, "app0:sweep");
-    }
-#else
     snprintf(dir, sizeof dir, "%s", strcmp(e, "1") ? e : "sweep");
-#endif
     snprintf(path, sizeof path, "%s/list.txt", dir);
     char *list = sweep_read(path);
     rt_log("sweep: %s %s", path, list ? "read" : "not found");
@@ -6814,26 +6341,6 @@ static void shader_sweep(void) {
             GLuint p = vs && fs ? program_compile(vs, fs, kind) : 0;
             unsigned ms = (unsigned)((rt_now_us() - t0) / 1000);
             int saved = 0;
-#ifdef PLATFORM_VITA
-            if (p) {
-                GLint len = 0;
-                glGetProgramiv(p, GL_PROGRAM_BINARY_LENGTH, &len);
-                void *buf = len > 64 && len < (1 << 20) ? malloc((size_t)len + 4096) : NULL;
-                GLsizei got = 0;
-                GLenum fmt = 0;
-                if (buf)
-                    glGetProgramBinary(p, len + 4096, &got, &fmt, buf);
-                if (got > 64)
-                    sweep_gxp_log(name, (const uint8_t *)buf, got);
-                snprintf(path, sizeof path, "%s/%s.bin", dir, name);
-                SceUID fd = got > 64 && !strncmp(dir, "ux0:", 4) ? sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666) : -1;
-                if (fd >= 0) {
-                    saved = sceIoWrite(fd, buf, (SceSize)got) == got;
-                    sceIoClose(fd);
-                }
-                free(buf);
-            }
-#endif
             rt_log("sweep: %s %s in %u ms%s", name, !vs || !fs ? "(sources missing)" : p ? "compiled" : "DOES NOT BUILD", ms,
                    saved ? ", saved" : "");
             n++;
@@ -6849,12 +6356,7 @@ static void shader_sweep(void) {
     rt_log("sweep: done, %d programs, %d did not build", n, bad);
     if (!(getenv("IW_SHADER_SWEEP_EXIT") && atoi(getenv("IW_SHADER_SWEEP_EXIT")) == 0)) {
         plat_log_flush();
-#ifdef PLATFORM_VITA
-        sceKernelDelayThread(500000);
-        sceKernelExitProcess(0);
-#else
         exit(0);
-#endif
     }
 }
 #endif
@@ -6988,122 +6490,6 @@ static void render_thread(void *arg) {
     glGenBuffers(1, &s_ibo);
     glGenBuffers(1, &s_hvbo);
     glGenBuffers(1, &s_rawbo);
-#ifdef PLATFORM_VITA
-    {   /* the CPU's writes into each kind of GPU memory, measured once (the arena's choice): 512 KB, 64 bytes a step */
-        static const struct { int kind; const char *name; } kinds[] = {{VGL_MEM_RAM, "main uncached"}, {VGL_MEM_VRAM, "CDRAM"}};
-        char line[256];
-        int k = snprintf(line, sizeof line, "GPU: the CPU writes");
-        for (unsigned t = 0; t < sizeof kinds / sizeof kinds[0]; t++) {
-            uint8_t *m = (uint8_t *)vglAlloc(512 << 10, kinds[t].kind);
-            if (!m)
-                continue;
-            uint64_t t0 = rt_now_us();
-            float32x4_t v = vdupq_n_f32(1.0f);
-            for (int rep = 0; rep < 4; rep++)
-                for (uint32_t o = 0; o < (512u << 10); o += 64) {
-                    vst1q_f32((float *)(m + o), v);
-                    vst1q_f32((float *)(m + o + 16), v);
-                    vst1q_f32((float *)(m + o + 32), v);
-                    vst1q_f32((float *)(m + o + 48), v);
-                }
-            uint64_t dt = rt_now_us() - t0;
-            k += snprintf(line + k, sizeof line - k, " %s %.0f MB/s", kinds[t].name, 2.0 / ((double)dt / 1e6 + 1e-9));
-            vglFree(m);
-        }
-        rt_log("%s", line);
-    }
-    {   /* the GPU arena (arena_reserve): GPU memory the homogeneous vertices are written to and drawn from */
-        const char *e = getenv("IW_ARENA");
-        if (!(e && atoi(e) == 0)) {
-            HV *a = NULL;
-            /* IW_ARENA_CACHED=1 (a test): memory the CPU caches (USER_RW, mapped for the GPU), instead of vitaGL's
-               uncached RAM, where the GS thread writes a fight's 1.9 MB of vertices a picture at ~130 MB/s. No write-back
-               is done (the user side has none): right only if the GPU's reads see the CPU's caches, as vitaGL's own
-               cached mode (vglUseCachedMem) assumes. */
-            {
-                /* (cached by default from build 108 (r102b: the GS thread 6 points less busy, a fight's pictures ~10%
-                   more often) to 201; uncached again since build 202 (r199g / r199h: the GS thread's 1.9 MB of vertices
-                   a picture went through the 2 MB L2 the four cores share and pushed the draw thread's VIF data out of
-                   it: the fight's pictures 24.5 -> 26.5 a second, the draw thread 45 -> 39 ms a picture, its vertex
-                   loops ~18% quicker a vertex; the GS thread, which only writes them, a few points busier). 256 K
-                   records when cached, room for the draw thread's stack) */
-                const char *ek = getenv("IW_ARENA_KREC"), *ec0 = getenv("IW_ARENA_CACHED");
-                raw_ring_size();
-                still_size();
-                ska_size();
-                uint32_t k = ek ? (uint32_t)atoi(ek) : (ec0 && atoi(ec0) != 0) || s_raw_v ? 256u : 0u;
-                while (k & (k - 1)) k &= k - 1;
-                if (k >= 64 && k <= 1024)
-                    s_arena_recs = k << 10;
-            }
-            uint32_t asz = ARENA_RECS * (uint32_t)sizeof(HV) + (s_raw_v + s_still_v + SKA_COPIES * s_ska_v) * 48u;
-            const char *ec = getenv("IW_ARENA_CACHED");
-            if (ec && atoi(ec) != 0) {   /* (IW_ARENA_CACHED=1: cached memory, as builds 108-201) */
-                uint32_t sz = (asz + 0xFFFFFu) & ~0xFFFFFu;
-                SceUID blk = sceKernelAllocMemBlock("iw_arena", SCE_KERNEL_MEMBLOCK_TYPE_USER_RW, sz, NULL);
-                void *base = NULL;
-                int mr = -1;
-                if (blk >= 0 && sceKernelGetMemBlockBase(blk, &base) >= 0)
-                    mr = sceGxmMapMemory(base, sz, SCE_GXM_MEMORY_ATTRIB_READ);
-                if (mr >= 0)
-                    a = (HV *)base;
-                else if (blk >= 0)
-                    sceKernelFreeMemBlock(blk);
-                rt_log("GPU: vertex arena in cached memory (IW_ARENA_CACHED): %s (block %08x, map %08x)", a ? "yes" : "no",
-                       (unsigned)blk, (unsigned)mr);
-            }
-            /* IW_ARENA_VRAM=1 (a test): in the GPU's own memory (CDRAM) instead of main memory, both uncached for the CPU:
-               the GS thread's writes go another way, the GPU's reads its fastest */
-            if (!a && getenv("IW_ARENA_VRAM") && atoi(getenv("IW_ARENA_VRAM")) != 0) {
-                a = (HV *)vglAlloc(asz, VGL_MEM_VRAM);
-                rt_log("GPU: vertex arena in the GPU's memory (IW_ARENA_VRAM): %s", a ? "yes" : "no (main memory)");
-            }
-            if (!a)
-                a = (HV *)vglAlloc(asz, VGL_MEM_RAM);
-            if (!a && s_ska_v) {   /* (no room with the skinned strips' arena: without it) */
-                s_ska_v = 0;
-                a = (HV *)vglAlloc(ARENA_RECS * sizeof(HV) + (s_raw_v + s_still_v) * 48u, VGL_MEM_RAM);
-            }
-            if (!a && s_still_v) {   /* (no room with the still region: the ring without it) */
-                s_still_v = 0;
-                a = (HV *)vglAlloc(ARENA_RECS * sizeof(HV) + s_raw_v * 48u, VGL_MEM_RAM);
-            }
-            if (!a && s_raw_v) {   /* (no room with the ring: the arena alone, as before) */
-                s_raw_v = s_still_v = s_ska_v = 0;
-                a = (HV *)vglAlloc(ARENA_RECS * sizeof(HV), VGL_MEM_RAM);
-            }
-            s_raw0 = ARENA_RECS * (uint32_t)sizeof(HV) / 48u;
-            s_still0 = s_raw0 + s_raw_v;
-            s_ska0 = s_still0 + s_still_v;
-            if (a) {
-                glGenBuffers(1, &s_arenabo);
-                glBindBuffer(GL_ARRAY_BUFFER, s_arenabo);
-                vglBufferData(GL_ARRAY_BUFFER, a);   /* (the buffer object reads it where it is: no copy) */
-                glBindBuffer(GL_ARRAY_BUFFER, 0);
-                __atomic_store_n(&s_arena, a, __ATOMIC_RELEASE);
-            }
-            if (!a)
-                s_raw_v = s_still_v = s_ska_v = 0;
-            rt_log("GPU: vertex arena %s (%u KB of GPU memory: the fast path's vertices drawn where the GS thread writes them; IW_ARENA=0 copies; "
-                   "the native strips' raw ring %u K vertices, %u KB; their still region %u K vertices, %u KB)",
-                   a ? "on" : "not allocated: copies", (unsigned)(ARENA_RECS * sizeof(HV) >> 10), (unsigned)(s_raw_v >> 10), (unsigned)(s_raw_v * 48u >> 10),
-                   (unsigned)(s_still_v >> 10), (unsigned)(s_still_v * 48u >> 10));
-            rt_log("GPU: the skinned strips' arena %u K vertices a copy, %u copies (IW_NV_SKA_KV; IW_NV_SKA=0: none)", (unsigned)(s_ska_v >> 10), SKA_COPIES);
-            if (a && ixr_size()) {   /* the native draws' index ring (ixr_reserve) */
-                uint32_t *r = (uint32_t *)vglAlloc(s_ixr_n * 4u, VGL_MEM_RAM);
-                if (r) {
-                    glGenBuffers(1, &s_ixrbo);
-                    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s_ixrbo);
-                    vglBufferData(GL_ELEMENT_ARRAY_BUFFER, r);   /* (read where it is: no copy) */
-                    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
-                    __atomic_store_n(&s_ixr, r, __ATOMIC_RELEASE);
-                }
-                rt_log("GPU: the native draws' index ring %s (%u K indices, %u KB; IW_IXR=0: in the list, copied)", r ? "on" : "not allocated",
-                       (unsigned)(s_ixr_n >> 10), (unsigned)(s_ixr_n * 4u >> 10));
-            }
-        }
-    }
-#else
     if (getenv("IW_ARENA_HOST")) {
         if (getenv("IW_ARENA_HOST_RECS")) {   /* (a power of two) */
             uint32_t r = (uint32_t)atoi(getenv("IW_ARENA_HOST_RECS"));
@@ -7161,7 +6547,6 @@ static void render_thread(void *arg) {
         rt_log("GPU: vertex arena on (PC test: IW_ARENA_HOST; the native strips' raw ring %u K vertices, their still region %u K)", (unsigned)(s_raw_v >> 10),
                (unsigned)(s_still_v >> 10));
     }
-#endif
     glFrontFace(GL_CCW);   /* (GS and window coordinates the same way up: the outlines' facing test culls clockwise) */
     glCullFace(GL_BACK);
     uint32_t white = 0xFFFFFFFFu;
@@ -7173,14 +6558,6 @@ static void render_thread(void *arg) {
     glBindTexture(GL_TEXTURE_2D, s_black);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &black);
     s_init_stage = "ready";
-#ifdef PLATFORM_VITA
-    {   /* (vitagl-iw.patch, after manumastro's for the BT3 port: a draw's GXM state calls that set what is set already
-           left out; IW_GXM_CACHE=0: every one made) */
-        extern int vgl_iw_gxm_cache;
-        vgl_iw_gxm_cache = !(getenv("IW_GXM_CACHE") && atoi(getenv("IW_GXM_CACHE")) == 0);
-        rt_log("GPU: GXM state calls that change nothing %s", vgl_iw_gxm_cache ? "left out (IW_GXM_CACHE=0: made)" : "made (IW_GXM_CACHE=0)");
-    }
-#endif
     rt_log("GPU: render thread ready");
     plat_mutex_lock(s_mx);
     s_ready = 1;
@@ -7192,11 +6569,7 @@ static void render_thread(void *arg) {
                 s_arena_flush = 0;
                 g_pic_flush++;
                 plat_mutex_unlock(s_mx);
-#ifdef PLATFORM_VITA
-                vglEndOpenScene();   /* (vitagl-iw.patch: glFlush would begin another at once, on the display after a swap) */
-#else
                 host_scene_end();
-#endif
                 arena_fence_refresh();
                 plat_mutex_lock(s_mx);
             } else if (s_arena)
@@ -7306,11 +6679,9 @@ static void render_thread(void *arg) {
         g_render_where = 2;
         movie_render_end(L->frame);
         arena_fence(L);
-#ifndef PLATFORM_VITA
         if (null_gpu)
             host_scene_end();   /* (IW_GPU_NULL: nothing drawn, the GPU model's scene ends with the list: the arena and the
                                    raw ring freed as they would be, not only when a thread waits for them) */
-#endif
         /* the list goes back to the game side before the picture is shown: GL has taken everything it needs (vitaGL
            copies vertices and pixels when called), and showing waits for the display's vertical blank, which the
            next frame's GS work need not wait for */
@@ -7335,20 +6706,16 @@ static void render_thread(void *arg) {
             uint64_t p0 = rt_now_us();
             g_render_where = 3;
             present(&shown);
-#ifndef PLATFORM_VITA
             host_scene_end();
-#endif
             g_rt_present_us += rt_now_us() - p0;
             unswapped = 0;
             prof_presented();
         }
-#ifndef PLATFORM_VITA
         else if (no_shaders && shown.present && shown.has_display)
             pace_before_swap(shown.nominal_us);   /* (host tests without GL: the pace alone) */
         if (no_shaders)
             host_scene_end();   /* (nothing shown: the GPU model's scene ends with each list, or the arena and the raw ring
                                    would be freed only when a thread waits for them) */
-#endif
         tr_ev('l', 0, 0);
         tr_ev('l', 0, 0);
         g_perf_render_us += rt_now_us() - t0;
@@ -7461,7 +6828,6 @@ volatile uint64_t g_gs_wait_render_us;   /* the GS thread waiting for the render
 
 /* the end of a frame on the game thread: hand the list over (waiting for the previous one to be drawn) */
 void GsGpu_FrameEnd(void) {
-#ifndef PLATFORM_VITA
     {   /* (PC, IW_TGEN_LOG=1: how often the targets' generation moves, and why) */
         static int on = -1;
         static uint32_t g0, n;
@@ -7474,11 +6840,9 @@ void GsGpu_FrameEnd(void) {
             g0 = s_tgt_gen;
         }
     }
-#endif
     if (!s_ready)
         return;
     List *L = &s_lists[s_fill];
-#ifndef PLATFORM_VITA
     {   /* (PC, IW_LIST_BYTES=1, build 225: what a list hands the render thread to copy, a mean over 60 lists) */
         static int on = -1;
         static uint64_t nv, nix, nhv, nraw, nop, n, nixn, nixmax;
@@ -7501,7 +6865,6 @@ void GsGpu_FrameEnd(void) {
             }
         }
     }
-#endif
     uint32_t pmode = gs_disp_read32(0x12000000);
     uint32_t off = (pmode & 2) ? 0x90 : 0x70;
     {
@@ -7619,12 +6982,7 @@ unsigned GsGpu_Frame(void) { return s_frame; }
 /* the GPU's memory left (the perf report's render line): textures that no longer fit in the 128 MB of video memory
    go to main memory, slower for the GPU to read */
 void GsGpu_MemInfo(char *buf, int n) {
-#ifdef PLATFORM_VITA
-    snprintf(buf, (size_t)n, "; GPU memory free: video %.1f MB, main %.1f MB, contiguous %.1f MB",
-             vglMemFree(VGL_MEM_VRAM) / 1048576.0, vglMemFree(VGL_MEM_RAM) / 1048576.0, vglMemFree(VGL_MEM_PHYCONT) / 1048576.0);
-#else
     if (n > 0) buf[0] = 0;
-#endif
 }
 int GsGpu_RenderPending(void) { return __atomic_load_n(&s_qn, __ATOMIC_RELAXED) > 0; }
 int GsGpu_Ready(void) { return s_ready; }

@@ -360,7 +360,6 @@ static void hle_dmah_bc50(uint32_t ch) {
     SB(m, 0x4ac850u + ch, 0xffu);
     s_int_enabled = 1;
 }
-#ifndef PLATFORM_VITA
 /* (IW_DMAH_CHECK=1: where neither would start a transfer, the native one's writes against the guest's, from the same
    state: the owner / pending bytes and the queues' current transfers) */
 static int s_dmah_check = -1;
@@ -373,7 +372,6 @@ static void dmah_put(uint32_t gp, const uint8_t *b) {
     memcpy(g_ram + 0x4ac840u, b, 32);
     memcpy(g_ram + ((gp - 0x7520u) & (IW_RAM_SIZE - 1u)), b + 32, 64);
 }
-#endif
 static int hle_dmah(const Handler *h, int cause, uint32_t gp) {   /* 1: done natively */
     if (s_hle_dmah < 0) {
         s_hle_dmah = !(getenv("IW_HLE_DMAH") && atoi(getenv("IW_HLE_DMAH")) == 0);
@@ -1039,7 +1037,6 @@ static void perf_report_fn(void) {
     {
         tasks_report(s);
     }
-#ifndef PLATFORM_VITA
     {   /* (make host-pgogen: the clang profile written every 20 s, a run that is killed keeps it; LLVM_PROFILE_FILE) */
         extern int __llvm_profile_write_file(void) __attribute__((weak));
         static uint64_t pw;
@@ -1048,7 +1045,6 @@ static void perf_report_fn(void) {
             __llvm_profile_write_file();
         }
     }
-#endif
     uint32_t tot = 0;
     for (int i = 0; i <= PERF_N; i++)
         tot += n[i];
@@ -1136,7 +1132,6 @@ static void perf_report_fn(void) {
         sg0 = g_skin_groups;
         pv0 = g_perf_verts;
     }
-#ifndef PLATFORM_VITA
     {   /* IW_PEEK=addr,addr,... (hex): guest words, now and then (PC) */
         const char *e = getenv("IW_PEEK");
         if (e) {
@@ -1151,7 +1146,6 @@ static void perf_report_fn(void) {
             rt_log("peek:%s", b);
         }
     }
-#endif
     {   /* the game's thread: its DMA kicks (time, count by channel) and system calls (the most frequent) */
         extern volatile uint64_t g_dma_kick_us[10];
         extern volatile uint32_t g_dma_kicks[10], g_syscalls[128];
@@ -1385,18 +1379,6 @@ static void perf_report_fn(void) {
                    (g_rt_deflicker - rf0) / nl, (g_rt_noop - rn0) / nl, (g_rt_zclears - rzc0) / nl, (g_rt_prog_switches - rq0) / nl, (g_rt_qw1 - rw0) / nl, (g_rt_date2 - ra0) / nl, (g_rt_scull_out - rco0) / nl, (g_rt_scull_in - rci0) / nl,
                    (g_rt_tgtsamples - rt0) / nl, (g_rt_uploads - ru0) / nl, (g_rt_mips - rm0) / nl, (g_rt_copies - rc0) / nl, (g_rt_fills - rfl0) / nl,
                    (double)(g_rt_opx_us - rx0) / 1000.0 / nl, (double)(g_rt_present_us - rp0) / 1000.0 / nl, mem);
-#ifdef PLATFORM_VITA
-        {   /* (vitagl-iw.patch's GXM state cache: the calls left out and made, per list) */
-            extern unsigned vgl_iw_gxm_calls[2];
-            static unsigned gc0, gc1;
-            unsigned a = vgl_iw_gxm_calls[0] - gc0, b = vgl_iw_gxm_calls[1] - gc1;
-            if (nl > 0 && a + b)
-                rt_log("render: GXM state calls per list: %.0f left out as changing nothing, %.0f made (%.0f%% left out)", a / nl, b / nl,
-                       100.0 * a / (a + b));
-            gc0 = vgl_iw_gxm_calls[0];
-            gc1 = vgl_iw_gxm_calls[1];
-        }
-#endif
         if (nl > 0 && g_gs_nv_blocks != gnb0)
             rt_log("render: native draws per list %.1f, from %.1f native blocks; the game's flip left out %u times, made after all %u",
                    (g_rt_nat_draws - rnd0) / nl, (g_gs_nv_blocks - gnb0) / nl, g_flips_elided - fle0, g_flips_made - flm0);
@@ -2558,7 +2540,6 @@ static uint32_t s_cop0[32];
    own state goes (the CPU players read Count; two runs of the same build parted ~190 steps into the fight), for
    checking a change of the recompiled code by the players' blocks (tasks.c IW_STEP_HASH)) */
 uint64_t iw_clock_us(void) {
-#ifndef PLATFORM_VITA
     static int det = -1;
     static uint64_t last;
     if (IW_UNLIKELY(det < 0))
@@ -2570,7 +2551,6 @@ uint64_t iw_clock_us(void) {
         last = v;
         return v;
     }
-#endif
     return rt_now_us();
 }
 uint32_t iw_mfc0(CPU *c, uint32_t reg) {

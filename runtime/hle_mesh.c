@@ -65,7 +65,6 @@ IW_INLINE uint64_t call_fn(CPU *c, uint8_t *m, void (*fn)(CPU *restrict, uint8_t
     return get_r64(c, 2);
 }
 
-#ifndef PLATFORM_VITA
 /* (the check, PC: the recompiled code's texture lookups recorded (config/hle.txt "site": its calls of 0x1413b0 at
    0x132a34 / 0x132a80 / 0x132ae8 and of 0x141800 at 0x132ab8), the native code's then answered from the record in
    their order, their arguments compared: the lookups keep state of their own (a texture's upload asked for once)) */
@@ -81,13 +80,8 @@ static void lk_rec(CPU *c, uint8_t *m, void (*fn)(CPU *restrict, uint8_t *restri
 }
 void hle_mpk_lookup(CPU *restrict c, uint8_t *restrict m) { lk_rec(c, m, F_001413b0, 0x1413b0u); }
 void hle_mpk_lookup2(CPU *restrict c, uint8_t *restrict m) { lk_rec(c, m, F_00141800, 0x141800u); }
-#else
-void hle_mpk_lookup(CPU *restrict c, uint8_t *restrict m) { F_001413b0(c, m); }
-void hle_mpk_lookup2(CPU *restrict c, uint8_t *restrict m) { F_00141800(c, m); }
-#endif
 /* the texture lookups (FUN_001413b0 with its texture's out-argument in t0, FUN_00141800) */
 IW_INLINE uint64_t lookup(CPU *c, uint8_t *m, void (*fn)(CPU *restrict, uint8_t *restrict), uint32_t id, uint32_t sp, uint32_t ra) {
-#ifndef PLATFORM_VITA
     if (IW_UNLIKELY(s_lk_mode == 2)) {
         LkRec *r = s_lk_i < s_lk_n ? &s_lk[s_lk_i] : NULL;
         s_lk_i++;
@@ -99,9 +93,6 @@ IW_INLINE uint64_t lookup(CPU *c, uint8_t *m, void (*fn)(CPU *restrict, uint8_t 
             SW(m, r->t0, r->out);
         return r->v0;
     }
-#else
-    (void)id;
-#endif
     return call_fn(c, m, fn, sp, ra);
 }
 
@@ -441,7 +432,6 @@ static int native(CPU *restrict c, uint8_t *restrict m) {
     return 1;
 }
 
-#ifndef PLATFORM_VITA
 /* (the check, PC: the recompiled code first (its lookups recorded), then what it wrote put back (the packet buffer
    from its cursor, the globals) and the native code from the same state, its lookups answered from the record;
    compared: the packet buffer, the globals, the registers it leaves (v0, sp, vf1 - vf4), the lookups' order and
@@ -501,18 +491,15 @@ static void check(CPU *restrict c, uint8_t *restrict m) {
     if (s_checked % 500 == 0 || s_checks == 1)
         rt_log("mesh packets check: %u calls, %u differed (%u with a hook set)", s_checked, s_bad, s_hooked);
 }
-#endif
 
 /* (config/hle.txt: every call of 0x1327f0) */
 void hle_mesh_pk(CPU *restrict c, uint8_t *restrict m) {
     if (IW_UNLIKELY(s_on < 0)) {
         const char *e = getenv("IW_MESH_PK");
         s_on = !(e && atoi(e) == 0);
-#ifndef PLATFORM_VITA
         s_checks = getenv("IW_MESHPK_CHECK") ? atoi(getenv("IW_MESHPK_CHECK")) : 0;
         s_every = getenv("IW_MESHPK_EVERY") ? atoi(getenv("IW_MESHPK_EVERY")) : 1;
         if (s_every < 1) s_every = 1;
-#endif
         rt_log("mesh packets (FUN_001327f0) %s", s_on ? "native (IW_MESH_PK=0: the recompiled code)" : "the recompiled code (IW_MESH_PK=0)");
     }
     extern volatile uint32_t g_ab_mask3;
@@ -522,14 +509,12 @@ void hle_mesh_pk(CPU *restrict c, uint8_t *restrict m) {
         return;
     }
     IW_FN_ENTER(c, 0x1327f0u);
-#ifndef PLATFORM_VITA
     if (s_checks > 0 && s_seen++ % (uint32_t)s_every == 0) {
         s_checks--;
         check(c, m);
         IW_FN_LEAVE(c);
         return;
     }
-#endif
     if (IW_LIKELY(native(c, m)))
         g_meshpk_native++;
     else

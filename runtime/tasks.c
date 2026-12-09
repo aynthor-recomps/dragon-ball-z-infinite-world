@@ -120,7 +120,6 @@ static void tasks_init(void) {
     if (e) s_dec_max = atoi(e) > 0 ? atoi(e) : 1;
     rt_log("tasks: render decimation %s%s", s_dec_on ? "on (a fight's steps behind the clock leave their draw tasks out)" : "off (IW_DECIMATE=0)",
            s_dec_on && s_dec_async ? ", async (the game goes on while the draw thread draws)" : "");
-#ifndef PLATFORM_VITA
     e = getenv("IW_STEP_HASH");
     if (e && *e) s_hash = fopen(e, "w");
     e = getenv("IW_TASK_SKIP");
@@ -134,7 +133,6 @@ static void tasks_init(void) {
     e = getenv("IW_TASK_SKIP_EVERY");
     if (e) s_skip_every = atoi(e) > 1 ? atoi(e) : 2;
     if (s_nskip) rt_log("tasks: %d task function(s) left out %d steps in %d (IW_TASK_SKIP)", s_nskip, s_skip_every - 1, s_skip_every);
-#endif
 }
 
 /* (host tests) the fight's state: the players' blocks (battle work at gp-0x7380: count at +0x8b68, 0x20d0 bytes each
@@ -166,7 +164,6 @@ static void step_hash(const uint8_t *m, uint32_t gp) {
 
 /* (host tests) IW_TASK_WRITES=n: n steps into the fight (players' blocks there), what each task writes in main memory
    that step and the next (runs of written words, gaps under 256 bytes merged): which tasks only draw */
-#ifndef PLATFORM_VITA
 static int s_wr_at = -1, s_wr_left;
 static uint32_t s_fight_steps;
 static uint8_t *s_wr_snap;
@@ -185,13 +182,11 @@ static void writes_report(const uint8_t *m, uint32_t fn, const char *name, uint3
     }
     rt_log("%s  (%u bytes in %u runs)", buf, total, runs);
 }
-#endif
 
 /* (host tests) IW_SHADOW=n: from n steps into the fight, every 97th step is run twice: first with its draw tasks
    (priorities 0x3000-0x3fff) left out, main memory kept, then put back as it was and run as usual; at its end the two
    are compared, outside the guest stack: what the draw tasks' absence changed (theirs, and anything the later tasks
    made of it) */
-#ifndef PLATFORM_VITA
 static int s_sh_at = -1, s_sh_pending;
 static uint8_t *s_sh_snap, *s_sh_b;
 static void shadow_compare(const uint8_t *m) {
@@ -279,7 +274,6 @@ static void shadow_pass(CPU *c, uint8_t *m) {
     memcpy(c, &c0, sizeof c0);
     s_sh_pending = 1;
 }
-#endif
 
 /* (kernel.c's timer thread) the step under way is undrawn and the draw thread is done with the last picture: the
    next step may begin at once to be drawn (its blank given up to a step early: no idle draw thread till the next
@@ -395,7 +389,6 @@ static void intro_logo_fade(uint8_t *m, uint32_t node) {
 static void intro_task(uint8_t *m, uint32_t target, uint32_t node) {
     switch (target) {
     case 0x2c50f0u:   /* (the logos) */
-#ifndef PLATFORM_VITA
         if (getenv("IW_LOGO_TRACE")) {
             float a, d;
             memcpy(&a, m + ((node + 0x4cu) & (IW_RAM_SIZE - 1u)), 4);
@@ -403,7 +396,6 @@ static void intro_task(uint8_t *m, uint32_t target, uint32_t node) {
             rt_log("logo trace: step %u state %u logo %u alpha %.4f d %.4f", g_task_steps, gw(m, node + 0x44u),
                    gw(m, node + 0x48u), a, d);
         }
-#endif
         if (s_logo_press) {
             s_logo_press = 0;
             intro_logo_fade(m, node);
@@ -517,7 +509,6 @@ void GsVu1_SkaReset(void);
 void gs_fight_end_sync(void);
 void gs_frame_stamp(uint64_t us);
 uint64_t kernel_dec_nominal_us(void);
-extern void ctrl_lines_patch(uint8_t *m);
 volatile uint32_t g_task_cur;   /* (ux.c) the task being run */
 void ux_step(uint8_t *m, int fight);              /* (ux.c) */
 void ux_task_start(uint8_t *m, uint32_t target);
@@ -948,12 +939,6 @@ void task_call(CPU *c, uint8_t *m, uint32_t target, GuestFn f) {
             rt_log("planet seen from space: its task runs (step %u)%s", g_task_steps, mi);
         }
         seen = g_task_steps;
-    }
-    if (IW_UNLIKELY(target == 0x2d2e80u)) {   /* (the Options' Controller page: its label lines to the Vita's buttons,
-                                                 after its task each step) */
-        f(c, m);
-        ctrl_lines_patch(m);
-        return;
     }
 #ifdef IW_PC_DEBUG
     if (s_nskip && g_task_steps >= s_skip_from && (g_task_steps % (uint32_t)s_skip_every) != 0)

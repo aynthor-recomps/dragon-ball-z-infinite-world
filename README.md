@@ -33,6 +33,8 @@ Only the Thor uses it: on a Mac the game is one window. Its pictures come from y
 | **Skills** | Both fighters' capsules, side by side, and the buttons to use them |
 | **Combos** | Player 1's combos, button by button |
 
+The game's own lists show the same □ △ ○ ✕ buttons instead of letters.
+
 ## ▶️ Try it on a Mac
 
 1. Install the tools: `brew install cmake ninja sdl3`
@@ -67,7 +69,12 @@ A gamepad works like a PS2 controller. On the keyboard:
 
 ## 🙏 Credits and license
 
-This is a fork of the **[PS Vita port](https://github.com/arielxflores/DBZ-Infinite-World-Vita) by [arielxflores](https://github.com/arielxflores)**, which did the hard part: recompiling the game. The people and projects behind it are in [its README](docs/VITA.md#credits).
+This is a fork of the **[PS Vita port](https://github.com/arielxflores/DBZ-Infinite-World-Vita) by [arielxflores](https://github.com/arielxflores)**, which did the hard part: recompiling the game. It also stands on the work of:
+
+- [z3xox](https://github.com/z3xox): [Tenkaichi3Decomp](https://github.com/z3xox/Tenkaichi3Decomp) and the gold border art
+- [Rage-lab](https://github.com/Rage-lab): the [study of the game's code](https://github.com/Rage-lab/Dragonball-Z-Infinite-World-Decomp)
+- Grognougnou: the [codes](https://www.grognougnou.com/dragonballz-infinite-world-cheats.html) behind the cheats
+- Everyone in [THIRD_PARTY.md](THIRD_PARTY.md)
 
 License: [AGPL-3.0](LICENSE), like the original. Whoever receives the app must also get its source code.
 

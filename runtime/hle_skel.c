@@ -191,7 +191,6 @@ static int skel_native(CPU *restrict c, uint8_t *restrict m) {
 }
 
 static int s_on = -1;
-#ifndef PLATFORM_VITA
 static int s_checks, s_every = 1;
 static uint32_t s_seen, s_checked, s_bad;
 static int s_in_check;   /* (the recompiled run's own recursive calls: the recompiled code too) */
@@ -221,7 +220,6 @@ static void check(CPU *restrict c, uint8_t *restrict m) {
     memcpy(c, &cA, sizeof cA);   /* (the game goes on with the recompiled code's result) */
     if (s_checked % 2000 == 0 || s_checks == 1) rt_log("skel check: %u calls, %u differed", s_checked, s_bad);
 }
-#endif
 
 /* (config/hle.txt: every call of 0x262970) */
 volatile uint32_t g_skel_calls;
@@ -229,11 +227,9 @@ void hle_skel_chain(CPU *restrict c, uint8_t *restrict m) {
     if (IW_UNLIKELY(s_on < 0)) {
         const char *e = getenv("IW_NATIVE_SKEL");
         s_on = !(e && atoi(e) == 0);
-#ifndef PLATFORM_VITA
         s_checks = getenv("IW_SKEL_CHECK") ? atoi(getenv("IW_SKEL_CHECK")) : 0;
         s_every = getenv("IW_SKEL_EVERY") ? atoi(getenv("IW_SKEL_EVERY")) : 1;
         if (s_every < 1) s_every = 1;
-#endif
         rt_log("bone chains (Skel_ApplyParentChainMatrices 0x262970) %s", s_on ? "native (IW_NATIVE_SKEL=0: the recompiled code)" : "the recompiled code (IW_NATIVE_SKEL=0)");
     }
     g_skel_calls++;
@@ -243,7 +239,6 @@ void hle_skel_chain(CPU *restrict c, uint8_t *restrict m) {
         F_00262970(c, m);
         return;
     }
-#ifndef PLATFORM_VITA
     if (s_in_check) {
         F_00262970(c, m);
         return;
@@ -253,7 +248,6 @@ void hle_skel_chain(CPU *restrict c, uint8_t *restrict m) {
         check(c, m);
         return;
     }
-#endif
     if (!skel_native(c, m))
         F_00262970(c, m);
 }

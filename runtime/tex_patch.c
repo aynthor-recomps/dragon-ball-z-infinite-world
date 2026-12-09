@@ -155,9 +155,7 @@ int tex_patch_decoded(uint32_t *px, uint32_t tw, uint32_t th) {
         uint64_t hh = 1469598103934665603ull;
         for (uint32_t y = 0; y < t->hy1; y++)
             for (uint32_t x = 0; x < t->hx1; x++) hh = (hh ^ (px[y * tw + x] >> 24)) * 1099511628211ull;
-#ifndef PLATFORM_VITA
         if (getenv("IW_TEX_PATCH_LOG")) rt_log("tex patch: %ux%u %ux%u hash %016llx", tw, th, t->hx1, t->hy1, (unsigned long long)hh);
-#endif
         if (hh != t->hash) {
             miss_sig[miss_n++ & 63] = sig;
             continue;
