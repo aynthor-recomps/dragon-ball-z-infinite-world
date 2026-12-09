@@ -8,7 +8,7 @@
 
 [English](README.md) · **Português**
 
-<img src="docs/images/hero.jpg" alt="O jogo num AYN Thor, num Mac e num PC com Windows" width="100%">
+<img src="docs/images/hero.jpg" alt="O jogo num AYN Thor: a luta em cima, os golpes embaixo" width="100%">
 
 </div>
 
