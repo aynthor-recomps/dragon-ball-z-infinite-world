@@ -10,7 +10,9 @@ import android.os.ParcelFileDescriptor;
 import android.system.Os;
 import android.view.Gravity;
 import android.view.WindowManager;
-import android.widget.Button;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -34,51 +36,91 @@ public class MainActivity extends Activity {
     private TextView title, text;
     private ProgressBar bar;
     private String game, pack;
-    private boolean busy;
+    private int icon;
+    private boolean busy, first;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setGravity(Gravity.CENTER);
-        page.setBackgroundColor(0xFF0E1430);
+        page.setBackgroundColor(BACK);
         page.setPadding(48, 48, 48, 48);
         setContentView(page);
         start(null);
     }
 
-    /* ---- pages */
+    /* ---- pages: the colours of the converter for macOS and Windows (converter/app.py) */
+    private static final int BACK = 0xFF0E1430, CARD = 0xFF1B2350, ORANGE = 0xFFF39A1D, DIM = 0xFF9AA3CF;
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private static GradientDrawable round(int colour, float r) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(colour);
+        g.setCornerRadius(r);
+        return g;
+    }
     private void show(String a, String b) {
         page.removeAllViews();
-        title = label(28, 0xFFFFFFFF);
-        text = label(18, 0xFF9AA3CF);
+        first = true;
+        if (icon != 0 && game != null) {
+            ImageView v = new ImageView(this);
+            v.setImageResource(icon);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(96), dp(96));
+            lp.bottomMargin = dp(14);
+            page.addView(v, lp);
+        }
+        title = label(26, 0xFFFFFFFF);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        text = label(16, DIM);
         title.setText(a);
         text.setText(b);
-        text.setPadding(0, 16, 0, 40);
+        text.setPadding(0, dp(8), 0, dp(24));
         bar = null;
+    }
+    private void chip() {
+        TextView t = label(14, ORANGE);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setText("→ Install on this device");
+        t.setBackground(round(CARD, dp(16)));
+        t.setPadding(dp(20), dp(6), dp(20), dp(6));
+        ((LinearLayout.LayoutParams) t.getLayoutParams()).bottomMargin = dp(18);
+        page.removeView(t);
+        page.addView(t, 0);
     }
     private TextView label(int size, int colour) {
         TextView t = new TextView(this);
         t.setTextSize(size);
         t.setTextColor(colour);
         t.setGravity(Gravity.CENTER);
-        page.addView(t);
+        page.addView(t, new LinearLayout.LayoutParams(-2, -2));
         return t;
     }
     private void button(String name, Runnable go) {
-        Button k = new Button(this);
+        boolean main = first;
+        first = false;
+        TextView k = new TextView(this);
         k.setText(name);
-        k.setAllCaps(false);
-        k.setTextSize(18);
+        k.setTextSize(17);
+        k.setTypeface(Typeface.DEFAULT_BOLD);
+        k.setGravity(Gravity.CENTER);
+        k.setTextColor(main ? 0xFF1A1200 : 0xFFFFFFFF);
+        k.setBackground(round(main ? ORANGE : CARD, dp(14)));
+        k.setFocusable(true);
+        k.setClickable(true);
         k.setOnClickListener(v -> go.run());
-        page.addView(k, new LinearLayout.LayoutParams(-2, -2));
-        if (page.getChildCount() == 3) k.requestFocus();
+        k.setOnFocusChangeListener((v, on) -> v.setAlpha(on ? 1f : 0.85f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(280), dp(52));
+        lp.topMargin = dp(10);
+        page.addView(k, lp);
+        if (main) k.requestFocus();
     }
     private void start(String problem) {
         busy = false;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        show("Dragon Ball Z Converter", problem != null ? problem : "Infinite World (USA) or Budokai 4");
-        button("Choose the game (.iso)", this::choose);
+        game = null;
+        show("DBZ Converter", problem != null ? problem : "Makes the game from your own .iso and installs it.\nInfinite World (USA version) or Budokai 4.");
+        if (problem != null) text.setTextColor(0xFFFF8A80);
+        button("Choose your game (.iso)", this::choose);
     }
     private void choose() {
         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK);
@@ -87,11 +129,18 @@ public class MainActivity extends Activity {
         busy = true;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         show(game, "Getting ready");
+        chip();
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
-        page.addView(bar, new LinearLayout.LayoutParams(getResources().getDisplayMetrics().widthPixels / 2, -2));
-        TextView t = label(16, 0xFF9AA3CF);
-        t.setPadding(0, 40, 0, 0);
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ORANGE));
+        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(CARD));
+        page.removeView(text);
+        page.addView(bar, new LinearLayout.LayoutParams(Math.min(dp(420), getResources().getDisplayMetrics().widthPixels * 3 / 4), dp(14)));
+        page.addView(text);
+        text.setTextColor(0xFFFFFFFF);
+        text.setPadding(0, dp(12), 0, 0);
+        TextView t = label(14, DIM);
+        t.setPadding(0, dp(6), 0, 0);
         t.setText("This takes some minutes. Keep this app open.");
     }
     private void on(Runnable r) { runOnUiThread(() -> { if (!isDestroyed()) r.run(); }); }
@@ -108,9 +157,11 @@ public class MainActivity extends Activity {
             boolean b4 = boot.equals("SLES_444.44");
             game = b4 ? "Dragon Ball Z: Budokai 4" : "Dragon Ball Z: Infinite World";
             pack = "io.github.aynthor_recomps." + (b4 ? "budokai4" : "infiniteworld");
-            show(game, "");
+            icon = getResources().getIdentifier(b4 ? "game_budokai4" : "game_infinite_world", "drawable", getPackageName());
+            show(game, "Found on your .iso");
+            chip();
             button("Convert and install", this::allowed);
-            button("Another game", this::choose);
+            button("Other game", this::choose);
         } catch (Exception e) { start("This file cannot be read: " + e.getMessage()); }
     }
     private static long le(byte[] b, int at) { return (b[at] & 255) | (b[at + 1] & 255) << 8 | (b[at + 2] & 255) << 16 | (long) (b[at + 3] & 255) << 24; }
@@ -150,7 +201,7 @@ public class MainActivity extends Activity {
     /* ---- the conversion */
     private void allowed() {
         if (getPackageManager().canRequestPackageInstalls()) { progress(); new Thread(this::convert).start(); return; }
-        show("One permission first", "Android must let this app install the game.\nTurn on \"Allow from this source\" and come back.");
+        show("One permission first", "Android must let this app install the game.\nTurn on \"Allow from this source\", then come back.");
         button("Open the setting", () -> startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())), ALLOW));
     }
     private File made() { return new File(getFilesDir(), "game.apk"); }
@@ -231,7 +282,7 @@ public class MainActivity extends Activity {
         } else if (st == PackageInstaller.STATUS_SUCCESS) {
             busy = false;
             made().delete();
-            show("Done!", game + " is installed.\nOpen it and choose the same .iso");
+            show("Ready to play!", game + " is installed.\nOpen it and choose the same .iso");
             button("Play", () -> {
                 Intent go = getPackageManager().getLaunchIntentForPackage(pack);
                 if (go != null) startActivity(go.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

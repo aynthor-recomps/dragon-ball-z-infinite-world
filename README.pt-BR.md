@@ -25,16 +25,39 @@ Você precisa da sua própria cópia (`.iso`) de um destes. O conversor descobre
 | Windows 10 ou 11 (64 bits) | [DBZ-Converter-Windows.zip](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-Windows.zip) |
 | AYN Thor ou outro Android | [DBZ-Converter-Android.apk](https://github.com/aynthor-recomps/dragon-ball-z-infinite-world/releases/latest/download/DBZ-Converter-Android.apk) |
 
-### 2. Converter no Mac ou no PC
+### 2. No Mac ou no PC
 
-1. Descompacte o arquivo e abra o **DBZ Converter**.
-2. Clique em **Choose the game** e escolha a sua `.iso`.
-3. Clique em **Convert**.
-4. Escolha onde vai jogar:
-   - **Install on this Mac / PC**: quando terminar, clique em **Play**.
-   - **Make an .apk for the AYN Thor**: copie o `.apk` e a `.iso` para o Thor, instale o `.apk`, abra e escolha a `.iso`.
+Descompacte o arquivo e abra o **DBZ Converter**. São três passos, mostrados no topo da janela (o conversor é em inglês).
 
-Leva alguns minutos. Os dois jogos ficam instalados lado a lado, cada um com os seus saves.
+**Passo 1: o que você quer fazer?** É a única escolha:
+
+| Escolha | Quando | O que você recebe |
+|:--|:--|:--|
+| **Install on this Mac / PC** | Quer jogar neste computador | O jogo instalado, com ícone próprio |
+| **Make an .apk** | Quer jogar no AYN Thor ou em outro Android | Um arquivo para copiar e instalar lá |
+
+<img src="docs/images/desktop-1-what.png" width="640" alt="Passo 1">
+
+**Passo 2: escolha a sua `.iso`.** A etiqueta laranja no topo continua mostrando o que você escolheu.
+
+<img src="docs/images/desktop-2-game.png" width="640" alt="Passo 2">
+
+**Passo 3: converter.** Ele mostra qual jogo encontrou, com o ícone. Clique em **Convert** (para .apk, ele pergunta antes onde salvar).
+
+<img src="docs/images/desktop-3-convert.png" width="640" alt="Passo 3">
+
+Leva alguns minutos:
+
+<img src="docs/images/desktop-4-progress.png" width="640" alt="Convertendo">
+
+**No fim:**
+
+| Instalado no computador | Um .apk para Android |
+|:--:|:--:|
+| <img src="docs/images/desktop-5-installed.png" width="400" alt="Pronto"> | <img src="docs/images/desktop-5-apk.png" width="400" alt=".apk pronto"> |
+| Clique em **Play**. Ele também fica em Aplicativos (Mac) ou no menu Iniciar (PC). | Copie o `.apk` e a `.iso` para o Thor, instale o `.apk`, abra o jogo e escolha a `.iso`. |
+
+Os dois jogos ficam instalados lado a lado, cada um com os seus saves.
 
 <details>
 <summary>O computador bloqueou o conversor</summary>
@@ -46,11 +69,20 @@ Ele não tem uma assinatura paga, então, na primeira vez:
 
 </details>
 
-### 2. Ou converter direto no Android
+### 2. Ou direto no Android
 
-1. Instale o **DBZ-Converter-Android.apk** e abra.
-2. Escolha a sua `.iso` e toque em **Convert and install**. Permita a instalação quando o Android pedir.
-3. Deixe aberto até terminar, toque em **Play** e escolha a mesma `.iso`.
+Sem computador: o conversor monta o jogo no próprio aparelho e instala.
+
+1. Instale o **DBZ-Converter-Android.apk** e abra. Toque em **Choose your game** e escolha a `.iso`.
+2. Ele mostra o jogo encontrado. Toque em **Convert and install**. Na primeira vez, o Android pede para deixar ele instalar apps: permita e volte.
+3. Deixe aberto por alguns minutos. Quando o Android perguntar, toque em **Install**.
+4. Toque em **Play** e escolha a mesma `.iso` no jogo.
+
+| 1. Escolher a .iso | 2. Converter e instalar |
+|:--:|:--:|
+| <img src="docs/images/android-1-home.png" width="400" alt="1"> | <img src="docs/images/android-2-found.png" width="400" alt="2"> |
+| **3. Esperar** | **4. Jogar** |
+| <img src="docs/images/android-3-progress.png" width="400" alt="3"> | <img src="docs/images/android-4-done.png" width="400" alt="4"> |
 
 Depois pode apagar o conversor, mas guarde a `.iso`: o jogo lê dela.
 
