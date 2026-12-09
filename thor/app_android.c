@@ -5,6 +5,7 @@
 #include <android/native_window_jni.h>
 #include <jni.h>
 #include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -202,6 +203,17 @@ JNI(start)(JNIEnv *e, jclass k, jstring data, jint disc, jstring script) {
     (void)k;
     const char *d = (*e)->GetStringUTFChars(e, data, NULL);
     setenv("IW_DATA", d, 1);
+    {   /* <data>/env.txt: KEY=VALUE lines, as the PC's environment (tests, logs) */
+        char p[600], line[256];
+        snprintf(p, sizeof p, "%s/env.txt", d);
+        FILE *f = fopen(p, "r");
+        while (f && fgets(line, sizeof line, f)) {
+            line[strcspn(line, "\r\n")] = 0;
+            char *eq = strchr(line, '=');
+            if (eq && line[0] != '#') { *eq = 0; setenv(line, eq + 1, 1); }
+        }
+        if (f) fclose(f);
+    }
     (*e)->ReleaseStringUTFChars(e, data, d);
     if (script) {   /* (tests) */
         const char *p = (*e)->GetStringUTFChars(e, script, NULL);

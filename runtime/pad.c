@@ -62,8 +62,13 @@ HLE(hle_scePadRead) {
     (void)m;
     uint8_t *p = gptr(A2);
     if (!p || A0 != 0 || A1 != 0) {
-        if (p)
+        if (p) {   /* no controller there: a failed read, and nothing pressed (the buttons are active low: all zeros
+                      would be every button held, the guard and the ki charge with them, for a game that reads it) */
             memset(p, 0, 32);
+            p[0] = 0xFF;
+            p[2] = p[3] = 0xFF;
+            p[4] = p[5] = p[6] = p[7] = 0x80;
+        }
         set_ret(c, 0);
         return;
     }
@@ -100,6 +105,17 @@ HLE(hle_scePadRead) {
                                     0x0004, 0x0008, 0x0001, 0x0002};
     for (int i = 0; i < 12; i++)
         d[8 + i] = (b & pb[i]) ? 0xFF : 0;
+    {   /* IW_PAD_TRACE=1: what the game reads, each time it changes (buttons, or a stick by more than 8) */
+        static int on = -1;
+        static uint8_t last[8];
+        if (on < 0) on = getenv("IW_PAD_TRACE") != NULL;
+        int moved = 0;
+        for (int i = 2; on && i < 8; i++) moved |= abs((int)d[i] - (int)last[i]) > (i < 4 ? 0 : 8);
+        if (moved) {
+            rt_log("pad trace: frame %u buttons %04x sticks R %02x,%02x L %02x,%02x", g_frame_count, b, d[4], d[5], d[6], d[7]);
+            memcpy(last, d, 8);
+        }
+    }
     memcpy(p, d, 32);
     set_ret(c, 32);
 }

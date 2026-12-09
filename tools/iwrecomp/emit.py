@@ -1751,6 +1751,12 @@ class Emitter:
             st = {x for x in regs if x not in CS and (cr is None or not (0 < x < 32) or x in cr[0])}
             if t not in self.hle_abi and t in self.entries:
                 st |= set(self.sin.get(t, ())) & gset
+            if t not in self.hle_abi:
+                # what call_reload reads back (the callee-saved ones t may change for its caller) is stored first: on
+                # the paths where t leaves one as it was, c must hold this function's value of it, not a stale one
+                # (Budokai 4: Battle_ApplyDamageAbsorbCapsules 0x22c2e0 from 0x223bb0 gave its caller a stale s1, the
+                # fighter's pointer: its guard read from the wrong place, the fighter in immune mode and out of ki)
+                st |= set(self.sout.get(t, frozenset())) & gset
             return st
 
         def call_reload(t):

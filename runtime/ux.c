@@ -517,9 +517,11 @@ void ux_step(uint8_t *m, int fight) {
     {   /* (not in a fight, nor in Dragon Mission's fields: pad.c) */
         g_ux_menu43 = iw_wide() && s_menus && !fight && !pad_dm_field() ? s_menus : 0;
     }
-    cheats_step(m, fight);
+    static int bare = -1;   /* IW_BARE=1 (tests): no cheats, no bottom screen's step */
+    if (bare < 0) bare = getenv("IW_BARE") != NULL;
+    if (!bare) cheats_step(m, fight);
 #ifdef IW_THOR
-    {   /* (thor/panel.c: the bottom screen) */
+    if (!bare) {   /* (thor/panel.c: the bottom screen) */
         extern void panel_step(uint8_t *m, int fight);
         extern void panel_settings_flush(void);
         panel_step(m, fight);

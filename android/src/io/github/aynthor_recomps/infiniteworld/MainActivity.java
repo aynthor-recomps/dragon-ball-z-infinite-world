@@ -168,8 +168,14 @@ public class MainActivity extends Activity implements DisplayManager.DisplayList
     @Override public void onDisplayAdded(int id) { if (started) showBottom(); }
     @Override public void onDisplayRemoved(int id) { if (started) showBottom(); }
     @Override public void onDisplayChanged(int id) {}
-    @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) hide(getWindow().getDecorView()); }
-    @Override protected void onStart() { super.onStart(); if (started) { showBottom(); pause(false); } }
+    @Override public void onWindowFocusChanged(boolean on) {
+        super.onWindowFocusChanged(on);
+        if (on) hide(getWindow().getDecorView()); else release();
+    }
+    @Override protected void onStart() {
+        super.onStart();
+        if (started) { showBottom(); pause(false); }
+    }
     @Override protected void onStop() {
         super.onStop();
         if (bottom != null) { bottom.dismiss(); bottom = null; }
@@ -209,15 +215,42 @@ public class MainActivity extends Activity implements DisplayManager.DisplayList
         pad(keys | axes, sticks);
         return true;
     }
-    private static int axis(MotionEvent e, int a) { return Math.max(0, Math.min(255, Math.round(128 + e.getAxisValue(a) * 128))); }
+    /* a stick's axis, -1..1, with its dead zone (the device's own "flat", at least 0.15) */
+    private static float stick(MotionEvent e, InputDevice d, int a) {
+        InputDevice.MotionRange r = d == null ? null : d.getMotionRange(a, e.getSource());
+        if (r == null) return 0;
+        float v = e.getAxisValue(a), dz = Math.max(0.15f, r.getFlat());
+        return Math.abs(v) < dz ? 0 : v;
+    }
+    private static int byte8(float v) { return Math.max(0, Math.min(255, Math.round(128 + v * 128))); }
+    /* a trigger, 0..1: on LTRIGGER / BRAKE (0..1) or, on pads with no such axes, on Z / RZ (-1 at rest) */
+    private static float trigger(MotionEvent e, InputDevice d, int a, int b, int z) {
+        float v = Math.max(e.getAxisValue(a), e.getAxisValue(b));
+        if (d != null && d.getMotionRange(a) == null && d.getMotionRange(b) == null && d.getMotionRange(z) != null) {
+            InputDevice.MotionRange r = d.getMotionRange(z);
+            v = (e.getAxisValue(z) - r.getMin()) / Math.max(1e-6f, r.getRange());
+        }
+        return v;
+    }
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
         if (!started || (e.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) return super.dispatchGenericMotionEvent(e);
+        InputDevice d = e.getDevice();
         float x = e.getAxisValue(MotionEvent.AXIS_HAT_X), y = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
         axes = (y < -0.5f ? 0x1000 : 0) | (x > 0.5f ? 0x2000 : 0) | (y > 0.5f ? 0x4000 : 0) | (x < -0.5f ? 0x8000 : 0);
-        if (Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE)) > 0.3f) axes |= 0x0001;
-        if (Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS)) > 0.3f) axes |= 0x0002;
-        sticks = axis(e, MotionEvent.AXIS_Z) | axis(e, MotionEvent.AXIS_RZ) << 8 | axis(e, MotionEvent.AXIS_X) << 16 | axis(e, MotionEvent.AXIS_Y) << 24;
+        if (trigger(e, d, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE, MotionEvent.AXIS_Z) > 0.3f) axes |= 0x0001;
+        if (trigger(e, d, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, MotionEvent.AXIS_RZ) > 0.3f) axes |= 0x0002;
+        /* the right stick: Z / RZ on pads whose triggers have their own axes, else RX / RY (Z / RZ are then the triggers) */
+        boolean own = d == null || d.getMotionRange(MotionEvent.AXIS_LTRIGGER) != null || d.getMotionRange(MotionEvent.AXIS_BRAKE) != null
+            || d.getMotionRange(MotionEvent.AXIS_RX) == null;
+        int rx = own ? MotionEvent.AXIS_Z : MotionEvent.AXIS_RX, ry = own ? MotionEvent.AXIS_RZ : MotionEvent.AXIS_RY;
+        sticks = byte8(stick(e, d, rx)) | byte8(stick(e, d, ry)) << 8 | byte8(stick(e, d, MotionEvent.AXIS_X)) << 16 | byte8(stick(e, d, MotionEvent.AXIS_Y)) << 24;
         pad(keys | axes, sticks);
         return true;
+    }
+    /* nothing stays held when the game's window loses the buttons (a touch elsewhere, a system panel) */
+    private void release() {
+        keys = axes = 0;
+        sticks = 0x80808080;
+        if (started) pad(0, sticks);
     }
 }
