@@ -7,7 +7,7 @@ on:
 env:
   ZIG: 0.17.1
   SDL: 3.4.22
-  ELECTRON: 45.6.2      # (only for its ANGLE libraries)
+  ELECTRON: 36.0.0      # (an old one, only for its ANGLE libraries)
 jobs:
   android-kit:
     runs-on: ubuntu-latest
@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-14, target: mac }
+          - { os: macos-latest, target: mac }
           - { os: windows-latest, target: win }
     runs-on: ${{ matrix.os }}
     defaults: { run: { shell: bash } }

@@ -28,7 +28,7 @@ import java.util.zip.ZipInputStream;
 
 /** Choose the disc image; its game is made here (converter/core.py, in Python) and installed. */
 public class MainActivity extends Activity {
-    private static final int PICK = 1;
+    private static final int PICK = 1, ALLOW = 2;
     private static final String INSTALLED = "installed";
     private LinearLayout page;
     private TextView title, text;
@@ -99,6 +99,7 @@ public class MainActivity extends Activity {
 
     /* ---- the disc */
     @Override protected void onActivityResult(int req, int res, Intent d) {
+        if (req == ALLOW) { if (game != null && !busy) allowed(); return; }
         if (req != PICK || res != RESULT_OK || d == null || d.getData() == null || busy) return;
         Uri u = d.getData();
         try {
@@ -108,7 +109,7 @@ public class MainActivity extends Activity {
             game = b4 ? "Dragon Ball Z: Budokai 4" : "Dragon Ball Z: Infinite World";
             pack = "io.github.aynthor_recomps." + (b4 ? "budokai4" : "infiniteworld");
             show(game, "");
-            button("Convert and install", () -> { progress(); new Thread(this::convert).start(); });
+            button("Convert and install", this::allowed);
             button("Another game", this::choose);
         } catch (Exception e) { start("This file cannot be read: " + e.getMessage()); }
     }
@@ -147,6 +148,12 @@ public class MainActivity extends Activity {
     }
 
     /* ---- the conversion */
+    private void allowed() {
+        if (getPackageManager().canRequestPackageInstalls()) { progress(); new Thread(this::convert).start(); return; }
+        show("One permission first", "Android must let this app install the game.\nTurn on \"Allow from this source\" and come back.");
+        button("Open the setting", () -> startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())), ALLOW));
+    }
+    private File made() { return new File(getFilesDir(), "game.apk"); }
     private void convert() {
         try {
             File kit = new File(getFilesDir(), "kit"), done = new File(kit, "ready");
@@ -155,7 +162,7 @@ public class MainActivity extends Activity {
                 unpack(kit);
                 try (OutputStream o = new FileOutputStream(done)) { o.write(version.getBytes()); }
             }
-            File out = new File(getFilesDir(), "game.apk");
+            File out = made();
             String bin = getApplicationInfo().nativeLibraryDir;
             ProcessBuilder p = new ProcessBuilder(bin + "/libpy.so", kit + "/converter/app.py", "convert", getFilesDir() + "/disc.iso", "android", out.getPath());
             Map<String, String> e = p.environment();
@@ -181,7 +188,6 @@ public class MainActivity extends Activity {
             if (q.waitFor() != 0) throw new Exception(last.replaceFirst("^problem ", ""));
             on(() -> { if (bar != null) { bar.setProgress(1000); text.setText("Installing"); } });
             install(out);
-            out.delete();
         } catch (Exception e) {
             android.util.Log.e("converter", "failed", e);
             on(() -> start("It did not work: " + e.getMessage()));
@@ -224,6 +230,7 @@ public class MainActivity extends Activity {
             if (ask != null) startActivity(ask);
         } else if (st == PackageInstaller.STATUS_SUCCESS) {
             busy = false;
+            made().delete();
             show("Done!", game + " is installed.\nOpen it and choose the same .iso");
             button("Play", () -> {
                 Intent go = getPackageManager().getLaunchIntentForPackage(pack);
@@ -232,6 +239,11 @@ public class MainActivity extends Activity {
             button("Convert another", () -> start(null));
         } else if (st == PackageInstaller.STATUS_FAILURE_CONFLICT || st == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE)
             start("An older " + game + " is in the way.\nRemove it (its saves go with it) and convert again.");
-        else start(st == PackageInstaller.STATUS_FAILURE_ABORTED ? "The game was not installed." : "The game was not installed: " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+        else {
+            busy = false;
+            show("The game was not installed", st == PackageInstaller.STATUS_FAILURE_ABORTED ? "" : String.valueOf(i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)));
+            button("Try again", () -> new Thread(() -> { try { install(made()); } catch (Exception e) { on(() -> start(e.getMessage())); } }).start());
+            button("Start over", () -> start(null));
+        }
     }
 }
