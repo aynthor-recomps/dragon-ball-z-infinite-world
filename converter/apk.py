@@ -89,7 +89,7 @@ def make(base, files, out, key):
                 zi.extra = struct.pack('<HH', 0xd935, pad) + b'\0' * pad
             dst.writestr(zi, data)
         for i in src.infolist():
-            if not i.filename.startswith('META-INF/') and i.filename not in files:
+            if not i.filename.startswith('META-INF/') and not i.is_dir() and i.filename not in files:
                 add(i.filename, src.read(i), i.compress_type)
         for name, path in files.items():
             with open(path, 'rb') as f:
