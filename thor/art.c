@@ -13,7 +13,7 @@ static int s_fd = -1;
 static uint64_t s_afs[2];
 static uint32_t u32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 static uint32_t u16(const uint8_t *p) { return (uint32_t)(p[0] | p[1] << 8); }
-static int rd(void *d, size_t n, uint64_t o) { return pread(s_fd, d, n, (off_t)o) == (ssize_t)n; }
+static int rd(void *d, size_t n, uint64_t o) { return pread(s_fd, d, n, o) == (ssize_t)n; }
 
 /* a name in an ISO 9660 folder: where it is and its size */
 static int lookup(uint32_t lsn, uint32_t size, const char *name, uint32_t *l, uint32_t *n) {

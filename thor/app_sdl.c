@@ -1,4 +1,4 @@
-/* macOS app: one window with the game (--thor: a second one, the AYN Thor's bottom screen, to test it), sound and controls (SDL3), the game drawn through ANGLE
+/* macOS and Windows app: one window with the game (--thor: a second one, the AYN Thor's bottom screen, to test it), sound and controls (SDL3), the game drawn through ANGLE
    (OpenGL ES, as on Android). SDL's windows and events stay on the main thread; the game runs on its own threads. */
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -12,12 +12,26 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifndef R_OK
+#define R_OK 4
+#endif
 #include "rt.h"
 #include "target.h"
+#include "game.h"
 #include "panel.h"
 #include "thor.h"
 
-void thor_view_fit(void *view, void *layer, int w, int h);   /* macos.m */
+void thor_view_fit(void *view, void *layer, int w, int h);   /* macos.m, win/win.c */
+#ifdef _WIN32
+void *thor_view_make(void *window);
+void thor_win_start(void);
+int thor_win_chdir(const wchar_t *dir);
+#define ANGLE_BACKEND EGL_PLATFORM_ANGLE_TYPE_D3D11_ANGLE
+#define VIEW_FLAG 0
+#else
+#define ANGLE_BACKEND EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE
+#define VIEW_FLAG SDL_WINDOW_METAL
+#endif
 int iw_main(int argc, char **argv);
 int GsGpu_Init(void);
 
@@ -30,7 +44,7 @@ static EGLDisplay s_dpy;
 static EGLSurface s_surf;
 static EGLContext s_ctx, s_menu_ctx;   /* the game's; the menu's, so that neither upsets the other */
 int plat_gl_init(void) {
-    const EGLint da[] = {EGL_PLATFORM_ANGLE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE, EGL_NONE};
+    const EGLint da[] = {EGL_PLATFORM_ANGLE_TYPE_ANGLE, ANGLE_BACKEND, EGL_NONE};
     PFNEGLGETPLATFORMDISPLAYEXTPROC gpd = (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
     s_dpy = gpd ? gpd(EGL_PLATFORM_ANGLE_ANGLE, (void *)EGL_DEFAULT_DISPLAY, da) : EGL_NO_DISPLAY;
     if (!eglInitialize(s_dpy, NULL, NULL)) return -1;
@@ -40,7 +54,12 @@ int plat_gl_init(void) {
     EGLConfig cfg;
     EGLint n = 0;
     if (!eglChooseConfig(s_dpy, ca, &cfg, 1, &n) || !n) return -1;
-    s_surf = eglCreateWindowSurface(s_dpy, cfg, (EGLNativeWindowType)s_layer, NULL);
+    #ifdef _WIN32   /* drawn at 1920 x 1080, whatever the window's size (macOS: thor_view_fit) */
+    const EGLint sa[] = {EGL_FIXED_SIZE_ANGLE, EGL_TRUE, EGL_WIDTH, THOR_TOP_W, EGL_HEIGHT, THOR_TOP_H, EGL_NONE};
+#else
+    const EGLint *sa = NULL;
+#endif
+    s_surf = eglCreateWindowSurface(s_dpy, cfg, (EGLNativeWindowType)s_layer, sa);
     const EGLint cta[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
     EGLContext ctx = s_ctx = eglCreateContext(s_dpy, cfg, EGL_NO_CONTEXT, cta);
     s_menu_ctx = eglCreateContext(s_dpy, cfg, EGL_NO_CONTEXT, cta);
@@ -198,7 +217,7 @@ static void read_controls(void) {
 void thor_fatal_text(void) {
     if (!s_gui) return;
     panel_message("GAME STOPPED", "See data/log.txt");
-    for (;;) pause();   /* (rt_fatal would close the app: keep the message up) */
+    for (;;) plat_sleep_us(1000000);   /* (rt_fatal would close the app: keep the message up) */
 }
 static int s_gltest;
 static void *game_thread(void *arg) {
@@ -237,6 +256,9 @@ static void save_panel(SDL_Surface *s, const char *dir, const char *name) {
 }
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+    thor_win_start();
+#endif
     int preview = 0, thor = 0;
     double quit_after = 0, shot_every = 5;
     for (int i = 1; i < argc; i++) {
@@ -249,6 +271,23 @@ int main(int argc, char **argv) {
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     s_gui = 1;
+    if (!getenv("IW_DATA")) {   /* an installed game: its disc, saves and settings are in the player's own folder */
+        char *d = SDL_GetPrefPath("aynthor-recomps", GAME_ID);
+#ifdef _WIN32
+        wchar_t *w = d ? (wchar_t *)SDL_iconv_string("UTF-16LE", "UTF-8", d, SDL_strlen(d) + 1) : NULL;
+        if (w && thor_win_chdir(w)) setenv("IW_DATA", ".", 1);
+#else
+        if (d) setenv("IW_DATA", d, 1);
+#endif
+    }
+#ifndef IW_STUB_GAME
+    char disc[1100];
+    snprintf(disc, sizeof disc, "%s/disc.iso", getenv("IW_DATA") ? getenv("IW_DATA") : "data");
+    if (!preview && access(disc, R_OK)) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GAME_NAME, "The game's disc image is not there anymore.\nConvert the game again.", NULL);
+        return 1;
+    }
+#endif
     /* the game as big as fits on the Mac, up to 1600 wide; with --thor, both screens at the Thor's proportions
        (132.8 mm and 75.1 mm wide) */
     SDL_Rect u = {0, 0, 1440, 860};
@@ -257,10 +296,14 @@ int main(int argc, char **argv) {
     if (mm * 132.8f > (float)u.w) mm = (float)u.w / 132.8f;
     if (mm > (thor ? 960.0f : 1600.0f) / 132.8f) mm = (thor ? 960.0f : 1600.0f) / 132.8f;
     int tw = (int)(mm * 132.8f), th = tw * 9 / 16, bw = (int)(mm * 75.1f), bh = bw * PANEL_H / PANEL_W;
-    s_top = SDL_CreateWindow("Dragon Ball Z: Infinite World", tw, th, SDL_WINDOW_METAL | SDL_WINDOW_HIGH_PIXEL_DENSITY | (thor ? 0 : SDL_WINDOW_RESIZABLE));
+    s_top = SDL_CreateWindow(GAME_NAME, tw, th, VIEW_FLAG | SDL_WINDOW_HIGH_PIXEL_DENSITY | (thor ? 0 : SDL_WINDOW_RESIZABLE));
     if (thor) s_bot = SDL_CreateWindow("Bottom screen (test)", bw, bh, SDL_WINDOW_HIGH_PIXEL_DENSITY);
     SDL_Renderer *r = s_bot ? SDL_CreateRenderer(s_bot, NULL) : NULL;
+#ifdef _WIN32
+    void *mv = s_top ? thor_view_make(SDL_GetPointerProperty(SDL_GetWindowProperties(s_top), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL)) : NULL;
+#else
     SDL_MetalView mv = s_top ? SDL_Metal_CreateView(s_top) : NULL;
+#endif
     if (!s_top || !mv || (thor && !r)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     if (thor) {
         SDL_SetWindowPosition(s_top, u.x + (u.w - tw) / 2, u.y + 30);
@@ -269,7 +312,11 @@ int main(int argc, char **argv) {
         snprintf(iso, sizeof iso, "%s/disc.iso", getenv("IW_DATA") ? getenv("IW_DATA") : "data");
         panel_open_disc(iso);
     }
+#ifdef _WIN32
+    s_layer = mv;
+#else
     s_layer = SDL_Metal_GetLayer(mv);
+#endif
     thor_view_fit(mv, s_layer, THOR_TOP_W, THOR_TOP_H);
     SDL_Texture *tex = !thor ? NULL : SDL_CreateTexture(r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, PANEL_W, PANEL_H);
     SDL_Surface *sf = SDL_CreateSurface(PANEL_W, PANEL_H, SDL_PIXELFORMAT_ABGR8888);

@@ -12,6 +12,9 @@
 #include <unistd.h>
 #include "rt.h"
 #include "thor.h"
+#ifdef __x86_64__
+#include <xmmintrin.h>
+#endif
 #ifdef __ANDROID__
 #include <android/log.h>
 #endif
@@ -36,7 +39,7 @@ PlatThread *plat_thread_create(const char *name, void (*fn)(void *), void *arg, 
     pthread_attr_init(&at);
     pthread_attr_setstacksize(&at, (size_t)(stack_kb < 1024 ? 1024 : stack_kb) * 1024);
     pthread_create(&t->t, &at, trampoline, t);
-#ifndef __APPLE__
+#if !defined __APPLE__ && !defined _WIN32
     pthread_setname_np(t->t, name);
 #endif
     return t;
@@ -73,7 +76,9 @@ uint64_t plat_time_us(void) {
     return (uint64_t)ts.tv_sec * 1000000u + (uint32_t)ts.tv_nsec / 1000u;   /* (32-bit: the ARM model's threads called the C
                                                                                library's 64-bit division here; the Vita's clock is in us) */
 }
+#ifndef _WIN32   /* (win/win.c) */
 void plat_sleep_us(uint32_t us) { usleep(us); }
+#endif
 void plat_copy(void *dst, const void *src, size_t n) { memcpy(dst, src, n); }
 void plat_thread_pin(const char *role) { (void)role; }
 
@@ -123,7 +128,11 @@ int g_thor_disc = -1;
 int thor_open(const char *path) {
     size_t n = strlen(path);
     if (g_thor_disc >= 0 && n > 9 && !strcmp(path + n - 9, "/disc.iso")) return dup(g_thor_disc);
+    #ifdef _WIN32
+    return open(path, O_RDONLY | O_BINARY);
+#else
     return open(path, O_RDONLY);
+#endif
 }
 void *plat_file_open(const char *path) {
     int fd = thor_open(path);
@@ -133,7 +142,7 @@ void *plat_file_open(const char *path) {
     *p = fd;
     return p;
 }
-long plat_file_pread(void *f, void *buf, size_t n, uint64_t off) { return (long)pread(*(int *)f, buf, n, (off_t)off); }
+long plat_file_pread(void *f, void *buf, size_t n, uint64_t off) { return (long)pread(*(int *)f, buf, n, off); }
 int plat_list_dir(const char *dir, int (*cb)(const char *name, uint64_t size, int is_dir, void *u), void *u) {
     DIR *d = opendir(dir);
     if (!d)
@@ -159,12 +168,14 @@ void plat_file_close(void *f) {
 }
 
 
-/* 64-bit ARM: flush denormals to zero, as the PS2 and the Vita's NEON do */
+/* flush denormals to zero, as the PS2 and the Vita's NEON do */
 void thor_thread_setup(void) {
 #ifdef __aarch64__
     uint64_t v;
     __asm__ volatile("mrs %0, fpcr" : "=r"(v));
     __asm__ volatile("msr fpcr, %0" : : "r"(v | (1ull << 24)));
+#elif defined __x86_64__
+    _mm_setcsr(_mm_getcsr() | 0x8040);
 #endif
 }
 /* measurements the Vita makes and we do not */

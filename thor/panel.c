@@ -30,7 +30,7 @@ void ux_unlock_toggle(int on);
 
 static pthread_mutex_t s_mx = PTHREAD_MUTEX_INITIALIZER;
 static PanelState s_state;
-static char s_title[48] = "DRAGON BALL Z", s_text[160] = "Infinite World";
+static char s_title[48] = "DRAGON BALL Z", s_text[160] = "";
 enum { T_HOME, T_SKILLS, T_COMBOS };
 static int s_tab, s_page, s_dirty, s_art;
 static int s_fill;              /* health and ki to be filled, by the game's thread */

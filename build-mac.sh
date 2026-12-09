@@ -22,6 +22,8 @@ python3 thor/prepare_game.py "$iso"
 game="$(python3 thor/prepare_game.py --which "$iso")"
 cmake -S . -B build/mac-$game -G Ninja -DGEN=gen-$game >/dev/null
 ninja -C build/mac-$game
-mkdir -p data
-ln -sfn "$iso" data/disc.iso
-[ -n "$IW_BUILD_ONLY" ] || exec build/mac-$game/infinite-world "${@:2}"
+data=data
+[ "$game" = infinite-world ] || data=data/$game
+mkdir -p $data
+ln -sfn "$iso" $data/disc.iso
+[ -n "$IW_BUILD_ONLY" ] || IW_DATA=$data exec build/mac-$game/infinite-world "${@:2}"

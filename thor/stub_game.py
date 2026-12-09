@@ -17,6 +17,7 @@ open('gen-stub/target.h', 'w').write('''/* stand-in: no game code (thor/stub_gam
 #define IW_CHECK_WORD 0u
 #define IW_NTSC 1
 ''')
+open('gen-stub/game.h', 'w').write('#define GAME_ID "infinite-world"\n#define GAME_NAME "Dragon Ball Z: Infinite World"\n#define GAME_SHORT "INFINITE WORLD"\n')
 o = ['#include "iwcpu.h"', '#include "vu1_state.h"']
 o += ['void %s(CPU *restrict c, uint8_t *restrict m) { (void)c; (void)m; }' % x for x in sorted(fn) if x not in wrapped]
 o += ['const uint32_t iw_fn_count = 0;', 'const uint32_t iw_fn_addr[1];', 'const GuestFn iw_fn_ptr[1];', 'const char *const iw_fn_name[1];']
