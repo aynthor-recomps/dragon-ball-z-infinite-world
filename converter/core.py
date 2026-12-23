@@ -251,8 +251,8 @@ def _icon_resource(game, work):
     ico, rc, res = (os.path.join(work, 'icon.' + e) for e in ('ico', 'rc', 'res'))
     with open(ico, 'wb') as f:
         f.write(struct.pack('<HHHBBBBHHII', 0, 1, 1, 0, 0, 0, 0, 1, 32, len(png), 22) + png)
-    with open(rc, 'w') as f:
-        f.write('1 ICON "%s"\n' % ico.replace('\\', '/'))
+    with open(rc, 'w', encoding='utf-8') as f:
+        f.write('#pragma code_page(65001)\n1 ICON "%s"\n' % ico.replace('\\', '/'))
     _call([zig(), 'rc', '/fo', res, '--', rc] if WIN else [zig(), 'rc', '-fo', res, '--', rc])
     return res
 
