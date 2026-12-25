@@ -1,5 +1,6 @@
 /* Windows: the POSIX functions of compat.h, and the game's picture in its window. */
 #include <windows.h>
+#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
 #include "compat.h"
@@ -43,3 +44,7 @@ void thor_view_fit(void *view, void *layer, int w, int h) {
 }
 void thor_win_start(void) { timeBeginPeriod(1); }
 int thor_win_chdir(const wchar_t *dir) { return SetCurrentDirectoryW(dir); }
+int thor_win_open(const char *path) {   /* (a UTF-8 path) */
+    wchar_t w[1024];
+    return MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1024) ? _wopen(w, _O_RDONLY | _O_BINARY) : -1;
+}

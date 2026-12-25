@@ -1,0 +1,159 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Dragon Ball Z: Infinite World and Budokai 4",
+  "repo": "aynthor-recomps/dragon-ball-z-infinite-world",
+  "inputs": [
+    {
+      "id": "infinite-world",
+      "label": "Dragon Ball Z: Infinite World (USA, SLUS-21842), your disc image (.iso)",
+      "help": "The game reads it while you play, so keep it.",
+      "role": "game",
+      "formats": [{ "type": "file", "extensions": ["iso"] }],
+      "check": { "iso9660": "SLUS_218.42", "ids": ["SLUS-21842"] }
+    },
+    {
+      "id": "budokai4",
+      "label": "Dragon Ball Z: Budokai 4 (the fan mod, version 0.5.8.5), your disc image (.iso)",
+      "help": "The game reads it while you play, so keep it.",
+      "role": "game",
+      "formats": [{ "type": "file", "extensions": ["iso"] }],
+      "check": { "iso9660": "SLES_444.44" }
+    }
+  ],
+  "games": [
+    {
+      "id": "infiniteworld",
+      "name": "Dragon Ball Z: Infinite World",
+      "console": "ps2",
+      "inputs": ["infinite-world"],
+      "args": ["--game={input:infinite-world}"],
+      "saves": ["{data}/infinite-world/mc0", "{data}/infinite-world/settings.txt"],
+      "opens": "game"
+    },
+    {
+      "id": "budokai4",
+      "name": "Dragon Ball Z: Budokai 4",
+      "console": "ps2",
+      "inputs": ["budokai4"],
+      "args": ["--game={input:budokai4}"],
+      "saves": ["{data}/budokai4/mc0", "{data}/budokai4/settings.txt"],
+      "opens": "game"
+    }
+  ],
+  "prepare": {
+    "program": ["tool.exe", "DBZ Converter.app"],
+    "args": ["--prepare", "--data={data}", "--game={input:infinite-world}", "--game={input:budokai4}"],
+    "label": "Builds the game from your disc image. It takes a few minutes.",
+    "done": ["{data}/build/done.json"]
+  },
+  "start": {
+    "program": ["DBZ Converter.exe", "DBZ Converter.app"],
+    "args": ["--play", "--data={data}"]
+  },
+  "config": [
+    { "id": "infinite-world", "format": "ini", "file": [{ "path": "{data}/infinite-world/settings.txt" }] },
+    { "id": "budokai4", "format": "ini", "file": [{ "path": "{data}/budokai4/settings.txt" }] }
+  ],
+  "settings": [
+    {
+      "id": "window",
+      "label": "Window",
+      "help": "F switches between the two while you play.",
+      "in": "args",
+      "choices": [
+        { "label": "Windowed", "args": [] },
+        { "label": "Full screen", "args": ["--fullscreen"] }
+      ]
+    },
+    {
+      "id": "iw-menus",
+      "label": "Menus",
+      "group": "Infinite World",
+      "in": "infinite-world",
+      "choices": [
+        { "label": "Stretched", "set": { "menus": "stretched" } },
+        { "label": "4:3, gold border", "set": { "menus": "border" } },
+        { "label": "4:3, black bars", "set": { "menus": "black" } }
+      ],
+      "defaults": { "menus": "stretched" }
+    },
+    {
+      "id": "iw-hud",
+      "label": "Fight HUD",
+      "help": "Where the health and ki bars go on a wide screen.",
+      "group": "Infinite World",
+      "in": "infinite-world",
+      "choices": [
+        { "label": "At the edges", "set": { "hud": "edges" } },
+        { "label": "In the middle", "set": { "hud": "middle" } },
+        { "label": "Stretched", "set": { "hud": "stretched" } }
+      ],
+      "defaults": { "hud": "edges" }
+    },
+    {
+      "id": "iw-resolution",
+      "label": "Resolution",
+      "help": "Lower it if the game runs slowly. 100% is 1080p.",
+      "group": "Infinite World",
+      "in": "infinite-world",
+      "choices": [
+        { "label": "100%", "set": { "resolution": "100" } },
+        { "label": "90%", "set": { "resolution": "90" } },
+        { "label": "80%", "set": { "resolution": "80" } },
+        { "label": "70%", "set": { "resolution": "70" } }
+      ],
+      "defaults": { "resolution": "100" }
+    },
+    {
+      "id": "b4-menus",
+      "label": "Menus",
+      "group": "Budokai 4",
+      "in": "budokai4",
+      "choices": [
+        { "label": "Stretched", "set": { "menus": "stretched" } },
+        { "label": "4:3, gold border", "set": { "menus": "border" } },
+        { "label": "4:3, black bars", "set": { "menus": "black" } }
+      ],
+      "defaults": { "menus": "stretched" }
+    },
+    {
+      "id": "b4-hud",
+      "label": "Fight HUD",
+      "help": "Where the health and ki bars go on a wide screen.",
+      "group": "Budokai 4",
+      "in": "budokai4",
+      "choices": [
+        { "label": "At the edges", "set": { "hud": "edges" } },
+        { "label": "In the middle", "set": { "hud": "middle" } },
+        { "label": "Stretched", "set": { "hud": "stretched" } }
+      ],
+      "defaults": { "hud": "edges" }
+    },
+    {
+      "id": "b4-resolution",
+      "label": "Resolution",
+      "help": "Lower it if the game runs slowly. 100% is 1080p.",
+      "group": "Budokai 4",
+      "in": "budokai4",
+      "choices": [
+        { "label": "100%", "set": { "resolution": "100" } },
+        { "label": "90%", "set": { "resolution": "90" } },
+        { "label": "80%", "set": { "resolution": "80" } },
+        { "label": "70%", "set": { "resolution": "70" } }
+      ],
+      "defaults": { "resolution": "100" }
+    }
+  ],
+  "folders": {
+    "logs": [{ "path": "{data}/logs" }]
+  },
+  "exit_codes": {
+    "64": "The game isn't built yet. Set it up again on its page.",
+    "65": "Your disc image isn't there any more, or it can't be read. Pick it again on the game's page."
+  },
+  "system": {
+    "windows": { "version": "10", "minimum": { "os": "Windows 10 or 11 (64-bit)" } },
+    "macos": { "version": "13", "minimum": { "os": "macOS 13 or later", "cpu": "Apple silicon" } }
+  }
+}

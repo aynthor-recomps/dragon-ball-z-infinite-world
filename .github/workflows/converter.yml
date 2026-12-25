@@ -79,11 +79,13 @@ jobs:
           app="dist/DBZ Converter.app"
           cp -R kit "$app/Contents/Resources/kit"
           codesign --force --sign - "$app"
-          ditto -c -k --keepParent "$app" DBZ-Converter-macOS.zip
+          mkdir pack && mv "$app" pack/ && cp recomplauncher.json pack/
+          ditto -c -k pack DBZ-Converter-macOS.zip
       - name: Pack (Windows)
         if: matrix.target == 'win'
         run: |
           cp -R kit "dist/DBZ Converter/kit"
+          cp recomplauncher.json "dist/DBZ Converter/"
           cd dist && 7z a -bso0 ../DBZ-Converter-Windows.zip "DBZ Converter"
       - uses: actions/upload-artifact@v4
         with: { name: "converter-${{ matrix.target }}", path: DBZ-Converter-*.zip, compression-level: 0, retention-days: 7 }

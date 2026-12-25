@@ -19,7 +19,7 @@ def copy(src, dst):
     shutil.copy(src, dst)
 
 def src(kit):
-    files = subprocess.run(['git', 'ls-files', 'runtime', 'thor', 'tools', 'config', '*.csv', 'LICENSE', 'THIRD_PARTY.md'], cwd=ROOT,
+    files = subprocess.run(['git', 'ls-files', 'runtime', 'thor', 'tools', 'config', '*.csv', 'LICENSE', 'THIRD_PARTY.md', 'converter/core.py'], cwd=ROOT,
                            stdout=subprocess.PIPE, text=True, check=True).stdout.splitlines()
     for f in files:
         if f.startswith('tools/replace/') or '/' in f and f.endswith('.png'):

@@ -24,6 +24,13 @@ if len(sys.argv) > 3 and sys.argv[1] == 'convert':
         sys.exit(1)
     sys.exit(0)
 
+import launcher
+if '--prepare' in sys.argv or '--play' in sys.argv:
+    sys.exit(launcher.main(sys.argv[1:]))
+DATA = os.environ.get('RECOMPLAUNCHER_DATA')      # (RecompLauncher: everything stays in the game's own folder)
+if DATA:
+    os.environ.setdefault('IW_WORK', os.path.join(DATA, 'converter'))
+
 import tkinter as tk
 from tkinter import filedialog
 BACK, CARD, EDGE, TEXT, DIM, ORANGE, HOT, INK = '#0E1430', '#1B2350', '#2E3A7A', '#FFFFFF', '#9AA3CF', '#F39A1D', '#FFB347', '#1A1200'
@@ -210,15 +217,16 @@ class App:
         return show
     def convert(self, target, out):
         show = self.progress()
-        self.work(lambda: core.convert(self.iso, target, out, lambda text, part: self.mail.put(lambda: show(text, part))),
+        tell = lambda text, part: self.mail.put(lambda: show(text, part))
+        self.work(lambda: launcher.build(self.iso, DATA, tell) if DATA and self.mode == 'here' else core.convert(self.iso, target, out, tell),
                   lambda r: self.done(r), self.ask_iso)
     def done(self, made):
         b = self.new(3)
         self.icon(b, self.game)
         if self.mode == 'here':
             self.text(b, 'Ready to play!', 26, TEXT, True)
-            self.text(b, '%s is installed. It is also in %s.' % (self.name, 'the Start menu' if core.WIN else 'Applications, in your home folder'), 14, DIM, False, (8, 0))
-            self.buttons(b, ('Convert another', self.back, False), ('Play', lambda: self.open(made), True))
+            self.text(b, self.name + ' is in RecompLauncher.' if DATA else '%s is installed. It is also in %s.' % (self.name, 'the Start menu' if core.WIN else 'Applications, in your home folder'), 14, DIM, False, (8, 0))
+            self.buttons(b, ('Convert another', self.back, False), ('Play', lambda: self.work(lambda: launcher.play(self.iso, DATA), lambda r: None, self.ask_iso) if DATA else self.open(made), True))
         else:
             self.text(b, 'Your .apk is ready!', 26, TEXT, True)
             box = tk.Frame(b, bg=CARD, padx=26, pady=14)

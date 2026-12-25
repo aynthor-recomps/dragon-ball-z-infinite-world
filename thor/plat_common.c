@@ -110,7 +110,7 @@ void plat_init(void) {
     mkdir(s_data, 0755);
     char p[600];
     snprintf(p, sizeof p, "%s/log.txt", s_data);
-    s_logf = fopen(p, "w");
+    s_logf = fopen(getenv("IW_LOGFILE") ? getenv("IW_LOGFILE") : p, "w");
 }
 
 void plat_present_text(void) { thor_fatal_text(); }

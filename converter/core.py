@@ -177,8 +177,8 @@ def _disc(iso, dest):
         shutil.copyfile(iso, dest + '.part')
         os.replace(dest + '.part', dest)
 
-def convert(iso, target, out=None, tell=lambda text, part: None):
-    """target 'mac', 'win' or 'android'. out: the .apk to write. Returns the app or the .apk."""
+def convert(iso, target, out=None, tell=lambda text, part: None, folder=None):
+    """target 'mac', 'win' or 'android'. out: the .apk to write. folder: put the game there, without installing it. Returns the app or the .apk."""
     iso = os.path.abspath(iso)
     tell('Reading the game', 0.0)
     game, name = which(iso)
@@ -205,6 +205,8 @@ def convert(iso, target, out=None, tell=lambda text, part: None):
         if not out:
             out = os.path.join(os.path.dirname(iso), name.replace(':', ' -') + '.apk')
         apk.make(kit('android', game + '.apk'), {'lib/arm64-v8a/libinfinite-world.so': bare}, out, apk.load_key(home('key.json')))
+    elif folder:
+        out = (_mac_app if target == 'mac' else _win_app)(game, name, bare, folder)
     elif target == 'mac':
         out = _mac_app(game, name, bare)
         tell('Copying the disc', 0.95)
@@ -216,8 +218,8 @@ def convert(iso, target, out=None, tell=lambda text, part: None):
     tell('Done', 1.0)
     return out
 
-def _mac_app(game, name, bare):
-    app = os.path.expanduser('~/Applications/%s.app' % name.replace(':', ''))
+def _mac_app(game, name, bare, folder=None):
+    app = os.path.join(folder or os.path.expanduser('~/Applications'), name.replace(':', '') + '.app')
     new = home('app')
     if os.path.isdir(new):
         shutil.rmtree(new)
@@ -256,8 +258,8 @@ def _icon_resource(game, work):
     _call([zig(), 'rc', '/fo', res, '--', rc] if WIN else [zig(), 'rc', '-fo', res, '--', rc])
     return res
 
-def _win_app(game, name, bare):
-    d = os.path.join(os.environ['LOCALAPPDATA'], 'Programs', name.replace(':', ''))
+def _win_app(game, name, bare, folder=None):
+    d = folder or os.path.join(os.environ['LOCALAPPDATA'], 'Programs', name.replace(':', ''))
     os.makedirs(d, exist_ok=True)
     exe = os.path.join(d, name.replace(':', '') + '.exe')
     try:
@@ -267,6 +269,8 @@ def _win_app(game, name, bare):
                 shutil.copy(kit('win', f), d)
     except PermissionError:
         raise Problem('Close the game first.')
+    if folder:
+        return exe
     ps = ("$w = New-Object -ComObject WScript.Shell; foreach ($p in 'Desktop','Programs') { "
           "$s = $w.CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath($p), $env:IW_NAME + '.lnk')); "
           "$s.TargetPath = $env:IW_EXE; $s.Save() }")

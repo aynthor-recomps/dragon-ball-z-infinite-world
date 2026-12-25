@@ -6,6 +6,8 @@
 
 **Native on the AYN Thor (both screens), Android, macOS and Windows. No emulator.**
 
+<a href="https://recomplauncher.com/game/dragon-ball-z-infinite-world"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 **English** · [Português](README.pt-BR.md)
 
 <img src="docs/images/hero.jpg" alt="The game on an AYN Thor: the fight on top, skills below" width="100%">

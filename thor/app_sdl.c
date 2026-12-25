@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <math.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +27,7 @@ void thor_view_fit(void *view, void *layer, int w, int h);   /* macos.m, win/win
 void *thor_view_make(void *window);
 void thor_win_start(void);
 int thor_win_chdir(const wchar_t *dir);
+int thor_win_open(const char *path);
 #define ANGLE_BACKEND EGL_PLATFORM_ANGLE_TYPE_D3D11_ANGLE
 #define VIEW_FLAG 0
 #else
@@ -259,16 +261,25 @@ int main(int argc, char **argv) {
 #ifdef _WIN32
     thor_win_start();
 #endif
-    int preview = 0, thor = 0;
+    int preview = 0, thor = 0, full = 0;
+    const char *game = NULL;
     double quit_after = 0, shot_every = 5;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--preview")) preview = thor = 1;
         else if (!strcmp(argv[i], "--thor")) thor = 1;
         else if (!strcmp(argv[i], "--gltest")) s_gltest = 1;
+        else if (!strcmp(argv[i], "--fullscreen")) full = 1;
+        else if (!strcmp(argv[i], "--game") && i + 1 < argc) game = argv[++i];
         else if (!strcmp(argv[i], "--quit-after") && i + 1 < argc) quit_after = atof(argv[++i]);
         else if (!strcmp(argv[i], "--shots") && i + 1 < argc) s_shot = argv[++i];
         else if (!strcmp(argv[i], "--shot-every") && i + 1 < argc) shot_every = atof(argv[++i]);
     }
+    if (game)   /* --game DISC.iso: this disc image instead of the data folder's disc.iso */
+#ifdef _WIN32
+        g_thor_disc = thor_win_open(game);
+#else
+        g_thor_disc = open(game, O_RDONLY);
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     s_gui = 1;
     if (!getenv("IW_DATA")) {   /* an installed game: its disc, saves and settings are in the player's own folder */
@@ -283,7 +294,11 @@ int main(int argc, char **argv) {
 #ifndef IW_STUB_GAME
     char disc[1100];
     snprintf(disc, sizeof disc, "%s/disc.iso", getenv("IW_DATA") ? getenv("IW_DATA") : "data");
-    if (!preview && access(disc, R_OK)) {
+    if (!preview && game && g_thor_disc < 0) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GAME_NAME, "The game's disc image cannot be opened.", NULL);
+        return 1;
+    }
+    if (!preview && !game && access(disc, R_OK)) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GAME_NAME, "The game's disc image is not there anymore.\nConvert the game again.", NULL);
         return 1;
     }
@@ -297,6 +312,7 @@ int main(int argc, char **argv) {
     if (mm > (thor ? 960.0f : 1600.0f) / 132.8f) mm = (thor ? 960.0f : 1600.0f) / 132.8f;
     int tw = (int)(mm * 132.8f), th = tw * 9 / 16, bw = (int)(mm * 75.1f), bh = bw * PANEL_H / PANEL_W;
     s_top = SDL_CreateWindow(GAME_NAME, tw, th, VIEW_FLAG | SDL_WINDOW_HIGH_PIXEL_DENSITY | (thor ? 0 : SDL_WINDOW_RESIZABLE));
+    if (s_top && full && !thor) SDL_SetWindowFullscreen(s_top, true);
     if (thor) s_bot = SDL_CreateWindow("Bottom screen (test)", bw, bh, SDL_WINDOW_HIGH_PIXEL_DENSITY);
     SDL_Renderer *r = s_bot ? SDL_CreateRenderer(s_bot, NULL) : NULL;
 #ifdef _WIN32

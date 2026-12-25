@@ -11,6 +11,7 @@ Everything is made on the player's own device, from their own disc. The converte
 | File | What for |
 |:--|:--|
 | [converter/app.py](../converter/app.py) | The window, on macOS and Windows |
+| [converter/launcher.py](../converter/launcher.py) | Without the window, for a launcher: `--prepare` builds the game in one folder, `--play` starts it |
 | [converter/android](../converter/android) | The Android app: the same Python, on the device |
 | [converter/make_kit.py](../converter/make_kit.py) | Gathers what the converter needs |
 | [converter.yml](../.github/workflows/converter.yml) | Builds the macOS and Windows converters on GitHub |
